@@ -309,11 +309,13 @@ app.get('*', async (req,res,next) => {
     }
     if (req.path !== '/' && !/^\/(page|products|collections)\//.test(req.path)) return next();
     const host = String(req.hostname || '').toLowerCase().replace(/:\d+$/,'');
-    const storeBuilderHost = String(process.env.STORE_BUILDER_HOST || 'storebuilderapp.zksuvevy.in').toLowerCase();
-    if (host === storeBuilderHost) return next();
     const baseDomain = String(process.env.STORE_BASE_DOMAIN || 'zkcommerce.in').toLowerCase();
+    const storeBuilderHost = String(process.env.STORE_BUILDER_HOST || '').toLowerCase();
+    if (storeBuilderHost && host === storeBuilderHost) return next();
     const isSubdomain = host.endsWith(`.${baseDomain}`) && host !== `www.${baseDomain}`;
-    const isCustomDomain = host.includes('.') && host !== baseDomain && host !== `www.${baseDomain}` && host !== 'localhost' && !host.endsWith('.localhost');
+    const isIpOrInternal = host === 'localhost' || host.endsWith('.localhost') || host === '::1' || /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+    const isPreviewHost = host === 'airoapp.ai' || host.endsWith('.airoapp.ai');
+    const isCustomDomain = host.includes('.') && host !== baseDomain && host !== `www.${baseDomain}` && !isIpOrInternal && !isPreviewHost;
     if (!isSubdomain && !isCustomDomain) {
       // Localhost or direct single-domain fallback for storefront subpaths (/page/*, /products/*, /collections/*)
       if (/^\/(page|products|collections)\//.test(req.path)) {
@@ -343,8 +345,10 @@ app.get('*', async (req,res,next) => {
 // This route follows Host-based storefront resolution so store subdomains still render their stores.
 app.get('/', (req,res) => {
   const host = String(req.hostname || '').toLowerCase().replace(/:\d+$/,'');
-  const storeBuilderHost = String(process.env.STORE_BUILDER_HOST || 'storebuilderapp.zksuvevy.in').toLowerCase();
-  res.sendFile(path.join(__dirname, '..', host === storeBuilderHost ? 'store-builder/index.html' : 'index.html'));
+  const baseDomain = String(process.env.STORE_BASE_DOMAIN || 'zkcommerce.in').toLowerCase();
+  const storeBuilderHost = String(process.env.STORE_BUILDER_HOST || '').toLowerCase();
+  const isDedicatedBuilderHost = storeBuilderHost && storeBuilderHost !== baseDomain && storeBuilderHost !== `www.${baseDomain}` && host === storeBuilderHost;
+  res.sendFile(path.join(__dirname, '..', isDedicatedBuilderHost ? 'store-builder/index.html' : 'index.html'));
 });
 
 // Root-level marketing/theme pages referenced by links inside index.html.
