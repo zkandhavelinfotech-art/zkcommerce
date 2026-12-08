@@ -16,6 +16,8 @@ const path = require('path');
 const fs   = require('fs');
 
 const app  = express();
+// Trust reverse proxy headers (GoDaddy Airo / Nginx / Cloudflare) so express-rate-limit reads X-Forwarded-For cleanly
+app.set('trust proxy', 1);
 // GoDaddy cPanel Phusion Passenger sets PORT as either a TCP port or a UNIX domain socket path
 const PORT = process.env.PORT || 3000;
 
@@ -188,15 +190,21 @@ app.use('/api/deployment',  require('./routes/deployment'));
 
 async function serveStore(req, res, identifier, subpath = '/', basePathOverride = null) {
   const cleanId = String(identifier || '').toLowerCase().trim().replace(/^www\./, '');
+  const wwwId = cleanId ? `www.${cleanId}` : '';
+  const snapshotDomainExpr = pool.dialect === 'mysql'
+    ? "lower(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(published_snapshot, '$.store.custom_domain')), ''))"
+    : "lower(COALESCE(published_snapshot->'store'->>'custom_domain', ''))";
   const { rows } = await pool.query(
     `SELECT * FROM stores
-     WHERE lower(slug)=lower($1) 
-        OR lower(published_snapshot->'store'->>'custom_domain')=lower($1) 
-        OR lower(custom_domain)=lower($1)
+     WHERE lower(slug)=lower($1)
         OR lower(slug)=lower($2)
-        OR regexp_replace(lower(COALESCE(custom_domain, '')), '^www\\.', '')=lower($2)
-        OR regexp_replace(lower(COALESCE(published_snapshot->'store'->>'custom_domain', '')), '^www\\.', '')=lower($2)
-     LIMIT 1`, [identifier, cleanId]
+        OR lower(COALESCE(custom_domain, ''))=lower($1)
+        OR lower(COALESCE(custom_domain, ''))=lower($2)
+        OR lower(COALESCE(custom_domain, ''))=lower($3)
+        OR ${snapshotDomainExpr}=lower($1)
+        OR ${snapshotDomainExpr}=lower($2)
+        OR ${snapshotDomainExpr}=lower($3)
+     LIMIT 1`, [identifier, cleanId, wwwId]
   );
   if (!rows.length) return res.status(404).send('Store not found');
   const store = rows[0];

@@ -8,16 +8,17 @@ router.get('/:slug', async (req, res) => {
   try {
     const slugParam = req.params.slug;
     const cleanSlug = String(slugParam || '').toLowerCase().trim().replace(/^www\./, '');
+    const wwwSlug = cleanSlug ? `www.${cleanSlug}` : '';
     const { rows } = await pool.query(
       `SELECT s.* 
        FROM stores s 
        WHERE LOWER(s.slug)=LOWER($1) 
           OR LOWER(s.slug)=LOWER($2)
           OR LOWER(COALESCE(s.custom_domain, ''))=LOWER($1)
-          OR regexp_replace(LOWER(COALESCE(s.custom_domain, '')), '^www\\.', '')=LOWER($2)
-          OR LOWER(COALESCE(s.custom_domain, ''))=LOWER($1)
+          OR LOWER(COALESCE(s.custom_domain, ''))=LOWER($2)
+          OR LOWER(COALESCE(s.custom_domain, ''))=LOWER($3)
        LIMIT 1`,
-      [slugParam, cleanSlug]
+      [slugParam, cleanSlug, wwwSlug]
     );
     if (!rows.length) return res.status(404).json({ error: 'Store not found or not published' });
     const s = rows[0];
