@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><script src="../zk-env.js"></script><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Accept staff invitation · ZKCommerce</title><link rel="stylesheet" href="../assets/css/design-system.css"><style>body{margin:0;background:#f5f7fb;font-family:Arial,sans-serif}.card{max-width:440px;margin:10vh auto;padding:30px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 12px 35px #0f172a12}h1{margin:0 0 8px;font-size:24px}p{color:#64748b;line-height:1.5}label{display:block;margin:18px 0 7px;font-weight:700;font-size:13px}input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px}.btn{width:100%;margin-top:20px;padding:12px;border:0;border-radius:8px;background:#f06422;color:white;font-weight:700;font-size:15px;cursor:pointer}#message{min-height:22px;color:#b91c1c;font-size:13px;margin-top:12px}</style></head>
+<body><main class="card"><h1>Set up your staff account</h1><p>Choose a password to accept your store invitation. Use at least 12 characters.</p><form id="accept-form"><label for="password">Password</label><input id="password" type="password" minlength="12" autocomplete="new-password" required><label for="confirm">Confirm password</label><input id="confirm" type="password" minlength="12" autocomplete="new-password" required><button class="btn" type="submit">Accept invitation</button></form><div id="message" role="status"></div><p><a href="login.html?staff=1">Already set up? Sign in</a></p></main>
+<script>
+const apiBase=ZK.api, inviteToken=new URLSearchParams(location.search).get('token');
+const form=document.getElementById('accept-form'), message=document.getElementById('message');
+if(!inviteToken){form.hidden=true;message.textContent='Invitation link is missing. Ask the store owner to send another invitation.';}
+form.addEventListener('submit',async event=>{
+  event.preventDefault();const password=document.getElementById('password').value, confirm=document.getElementById('confirm').value;
+  if(password!==confirm){message.textContent='The passwords do not match.';return;}
+  const button=form.querySelector('button');button.disabled=true;button.textContent='Setting up account…';message.textContent='';
+  try{const response=await fetch(apiBase+'/auth/staff/accept',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:inviteToken,password})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to accept invitation.');localStorage.setItem('zk_token',data.token);localStorage.setItem('zk_user',JSON.stringify(data.user));location.href='../merchant/index.html?store_id='+encodeURIComponent(data.user.store_id);}
+  catch(error){message.textContent=error.message;button.disabled=false;button.textContent='Accept invitation';}
+});
+</script></body></html>

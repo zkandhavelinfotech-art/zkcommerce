@@ -4,15 +4,7 @@ const pool = require('../db');
 const auth = require('../middleware/auth');
 const waSender = require('../services/wa-sender');
 const orderMessages = require('../services/order-messages');
-
-async function storeFor(req) {
-  const id = Number((req.body && req.body.store_id) || req.query.store_id || req.user.store_id);
-  const admin = req.user.role === 'admin';
-  const { rows } = Number.isSafeInteger(id) && id > 0
-    ? await pool.query('SELECT id, store_name FROM stores WHERE id=$1 AND ($2::boolean OR merchant_id=$3)', [id, admin, req.user.id])
-    : await pool.query('SELECT id, store_name FROM stores WHERE ($1::boolean OR merchant_id=$2) ORDER BY id LIMIT 1', [admin, req.user.id]);
-  return rows[0] || null;
-}
+const { storeFor } = require('./routeHelpers');
 const fail = (res, e) => res.status(e.status || 500).json({ error: e.message });
 
 router.get('/sender', auth, async (req, res) => {
@@ -40,6 +32,45 @@ router.post('/sender/test', auth, async (req, res) => {
     if (!to) return res.status(400).json({ error: 'Enter the WhatsApp number to test, with country code' });
     const r = await waSender.send(store.id, { kind: 'care_alert', to, text: `✅ Test message from ${store.store_name} (ZKCommerce WhatsApp sender).` });
     res.json(r);
+  } catch (e) { fail(res, e); }
+});
+
+// Keep segment campaign copy as a draft until a consent-aware delivery flow is available.
+router.get('/campaigns', auth, async (req, res) => {
+  try {
+    const store = await storeFor(req);
+    if (!store) return res.status(404).json({ error: 'Store not found' });
+    const { rows } = await pool.query(`SELECT d.id,d.name,d.message,d.segment_id,d.created_at,d.updated_at,s.name AS segment_name
+      FROM whatsapp_campaign_drafts d JOIN customer_segments s ON s.id=d.segment_id AND s.store_id=d.store_id
+      WHERE d.store_id=$1 ORDER BY d.updated_at DESC LIMIT 100`, [store.id]);
+    res.json({ campaigns: rows });
+  } catch (e) { fail(res, e); }
+});
+
+router.post('/campaigns', auth, async (req, res) => {
+  try {
+    const store = await storeFor(req);
+    if (!store) return res.status(404).json({ error: 'Store not found' });
+    const name = String(req.body.name || '').trim().slice(0, 100);
+    const message = String(req.body.message || '').trim().slice(0, 1000);
+    const segmentId = Number(req.body.segment_id);
+    if (!name || !message || !Number.isInteger(segmentId) || segmentId < 1) return res.status(400).json({ error: 'Choose a saved customer segment and enter a campaign name and message' });
+    const segment = await pool.query('SELECT id FROM customer_segments WHERE id=$1 AND store_id=$2', [segmentId, store.id]);
+    if (!segment.rows.length) return res.status(404).json({ error: 'Saved customer segment not found' });
+    let result;
+    if (pool.dialect === 'mysql') result = await pool.query('INSERT INTO whatsapp_campaign_drafts(store_id,segment_id,name,message) VALUES($1,$2,$3,$4) RETURNING id,name,message,segment_id,created_at,updated_at', [store.id, segmentId, name, message]);
+    else result = await pool.query('INSERT INTO whatsapp_campaign_drafts(store_id,segment_id,name,message) VALUES($1,$2,$3,$4) RETURNING id,name,message,segment_id,created_at,updated_at', [store.id, segmentId, name, message]);
+    res.status(201).json({ campaign: result.rows[0] });
+  } catch (e) { fail(res, e); }
+});
+
+router.delete('/campaigns/:id', auth, async (req, res) => {
+  try {
+    const store = await storeFor(req);
+    if (!store) return res.status(404).json({ error: 'Store not found' });
+    const { rowCount } = await pool.query('DELETE FROM whatsapp_campaign_drafts WHERE id=$1 AND store_id=$2', [req.params.id, store.id]);
+    if (!rowCount) return res.status(404).json({ error: 'Campaign draft not found' });
+    res.json({ deleted: true });
   } catch (e) { fail(res, e); }
 });
 

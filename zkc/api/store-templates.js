@@ -3,12 +3,12 @@
 const templates = [
   { id:'smeram-natural', name:'Smeram Naturals', category:'Natural care', preview:'/api/stores/templates/smeram-natural/preview', description:'Floral garland header and footer, category boxes, rose-pink and olive branding with detailed product label pages.', colors:['#ED6375','#FFFFFF','#A3B545'], preset:'botanical', design:'smeram', source:'smeram' },
   { id:'miliro-natural', name:'Miliro', category:'Home & personal care', preview:'/api/stores/templates/miliro-natural/preview', description:'Deep forest-green hero, bright lemon accents and a clean product focused layout.', colors:['#1A4D2E','#FFFFFF','#AEEA00'], preset:'botanical', design:'miliro', source:'miliro' },
-  { id:'studio', name:'Studio', category:'Minimal', preview:null, description:'A calm, versatile layout for a polished product catalog.', colors:['#202223','#FFFFFF','#008060'], preset:'studio' },
-  { id:'atelier', name:'Atelier', category:'Editorial', preview:null, description:'Typography led editorial styling for considered collections.', colors:['#47352D','#FBF7F0','#BD8C48'], preset:'atelier' },
-  { id:'market', name:'Market', category:'Catalog', preview:null, description:'Compact product cards designed for broad catalogs.', colors:['#174A72','#F5F8FA','#EF8A36'], preset:'market' },
-  { id:'playful', name:'Playful', category:'Bright', preview:null, description:'Rounded shapes and bold color for energetic brands.', colors:['#7145C7','#FFF9F0','#F2A900'], preset:'playful' },
-  { id:'tech', name:'Tech', category:'Modern', preview:null, description:'Crisp structure for modern and technical products.', colors:['#1769AA','#F7FAFC','#11A88A'], preset:'tech' },
-  { id:'midnight', name:'Midnight', category:'Dark', preview:null, description:'A dark storefront with high contrast product details.', colors:['#45A8FF','#07121D','#A8E65B'], preset:'midnight' }
+  { id:'studio', name:'Studio', category:'Minimal', preview:'/api/stores/templates/studio/preview', description:'A calm, versatile layout for a polished product catalog.', colors:['#202223','#FFFFFF','#008060'], preset:'studio' },
+  { id:'atelier', name:'Atelier', category:'Editorial', preview:'/api/stores/templates/atelier/preview', description:'Typography led editorial styling for considered collections.', colors:['#47352D','#FBF7F0','#BD8C48'], preset:'atelier' },
+  { id:'market', name:'Market', category:'Catalog', preview:'/api/stores/templates/market/preview', description:'Compact product cards designed for broad catalogs.', colors:['#174A72','#F5F8FA','#EF8A36'], preset:'market' },
+  { id:'playful', name:'Playful', category:'Bright', preview:'/api/stores/templates/playful/preview', description:'Rounded shapes and bold color for energetic brands.', colors:['#7145C7','#FFF9F0','#F2A900'], preset:'playful' },
+  { id:'tech', name:'Tech', category:'Modern', preview:'/api/stores/templates/tech/preview', description:'Crisp structure for modern and technical products.', colors:['#1769AA','#F7FAFC','#11A88A'], preset:'tech' },
+  { id:'midnight', name:'Midnight', category:'Dark', preview:'/api/stores/templates/midnight/preview', description:'A dark storefront with high contrast product details.', colors:['#45A8FF','#07121D','#A8E65B'], preset:'midnight' }
 ];
 
 // Starter copy for the full-layout designs. Merchants replace it in Store Builder.
@@ -57,6 +57,15 @@ const designFields = {
   }
 };
 
+const presetFields = {
+  studio: { hero_h1:'Objects for everyday living', hero_desc:'Useful, considered pieces made to live with every day.', ann_text:'Designed with care · Delivered across India', products_heading:'The everyday edit', trust_items:['Made to last','Thoughtfully selected','Secure checkout'], why_heading:'Less, but better', why_text:'Quality essentials selected for the details that matter.' },
+  atelier: { hero_h1:'A story in every detail', hero_desc:'Small collections, considered materials, and pieces made to be kept.', ann_text:'A considered collection · Complimentary delivery above ₹2,499', products_heading:'The collection', trust_items:['Small batch','Considered materials','Crafted with care'], why_heading:'Made to be kept', why_text:'Meet the makers and materials behind each collection.' },
+  market: { hero_h1:'Your everyday essentials', hero_desc:'Find trusted favourites, useful basics, and great value in one place.', ann_text:'Fresh finds every week · Easy returns', products_heading:'Popular right now', trust_items:['Great value','Fast dispatch','Secure payments'], why_heading:'Shopping made simple', why_text:'Browse clear categories, compare your options, and check out with confidence.' },
+  playful: { hero_h1:'Make room for a little fun', hero_desc:'Colourful finds and joyful gifts for curious kids and grown-ups.', ann_text:'A little joy in every delivery · Gift ready', products_heading:'Good things to explore', trust_items:['Made for play','Gift friendly','Packed with care'], why_heading:'Play more, smile more', why_text:'Thoughtful designs bring a little more fun to ordinary days.' },
+  tech: { hero_h1:'Smart gear. Clear choices.', hero_desc:'Reliable everyday tech, useful accessories, and specs you can compare.', ann_text:'Tested essentials · Warranty support included', products_heading:'Featured technology', trust_items:['Warranty support','Clear specifications','Secure checkout'], why_heading:'Designed to work better', why_text:'Straightforward product details help you choose the right gear.' },
+  midnight: { hero_h1:'Stand out after dark', hero_desc:'Bold statement pieces and premium essentials with a darker edge.', ann_text:'Limited releases · Insured delivery available', products_heading:'The night collection', trust_items:['Premium finish','Insured delivery','Secure checkout'], why_heading:'Details that make a difference', why_text:'Distinctive design, careful finishing, and service you can count on.' }
+};
+
 function configFor(template) {
   const config = {
     template_id: template.id,
@@ -80,7 +89,7 @@ function configFor(template) {
   if (template.design) {
     config.design = template.design;
     Object.assign(config.fields, designFields[template.design]);
-  }
+  } else Object.assign(config.fields, presetFields[template.preset] || {});
   return config;
 }
 
@@ -106,11 +115,42 @@ const demoProducts = {
     { id:1, name:'Miliro Liquid Dishwash 400ml', slug:'dishwash-400ml', category_name:'Dishwash', price:89, compare_price:110, badge_text:'Launch Price', in_stock:true,
       description:'- Removes tough grease\n- Gentle on hands\n- Rich, long-lasting foam', ingredients:'Plant surfactants, Lemon extract, Aloe vera, Purified water', images:[] },
     { id:2, name:'Miliro Dishwash 750ml', slug:'dishwash-750ml', category_name:'Dishwash', price:159, compare_price:189, in_stock:false, description:'Orange burst fragrance â€” coming soon.', images:[] }
+  ],
+  studio: [
+    {id:1,name:'Linen Everyday Tote',category_name:'Bags',price:1290,compare_price:1590,badge_text:'Everyday pick',in_stock:true,description:'A simple, durable carryall with a clean finish.',images:[]},
+    {id:2,name:'Stoneware Morning Cup',category_name:'Home',price:690,compare_price:850,in_stock:true,description:'Hand finished stoneware for your daily coffee.',images:[]},
+    {id:3,name:'Soft Cotton Throw',category_name:'Textiles',price:1890,in_stock:true,description:'A light layer for slow evenings at home.',images:[]}
+  ],
+  atelier: [
+    {id:1,name:'Handbound Field Journal',category_name:'Paper goods',price:1450,compare_price:1750,badge_text:'Small batch',in_stock:true,description:'Textured paper and a hand stitched cloth cover.',images:[]},
+    {id:2,name:'Woven Merino Scarf',category_name:'Accessories',price:3290,in_stock:true,description:'Soft natural fibres in a timeless weave.',images:[]},
+    {id:3,name:'Brass Desk Object',category_name:'Objects',price:2190,in_stock:true,description:'A small sculptural piece with a brushed finish.',images:[]}
+  ],
+  market: [
+    {id:1,name:'Daily Hydration Bottle',category_name:'Home & kitchen',price:399,compare_price:549,in_stock:true,description:'Reusable steel bottle for work, travel, and home.',images:[]},
+    {id:2,name:'Cotton Bath Towel Set',category_name:'Home & kitchen',price:699,in_stock:true,description:'Soft, quick drying towels for everyday use.',images:[]},
+    {id:3,name:'Kitchen Storage Jars',category_name:'Storage',price:499,in_stock:true,description:'A practical set for pantry staples.',images:[]},
+    {id:4,name:'Everyday Cotton Tee',category_name:'Clothing',price:599,in_stock:true,description:'A comfortable regular fit in breathable cotton.',images:[]}
+  ],
+  playful: [
+    {id:1,name:'Rainbow Stack Blocks',category_name:'Play',price:799,compare_price:999,badge_text:'Best seller',in_stock:true,description:'Bright stacking blocks for open ended play.',images:[]},
+    {id:2,name:'Little Explorer Backpack',category_name:'Accessories',price:1199,in_stock:true,description:'A cheerful carry bag sized for little adventures.',images:[]},
+    {id:3,name:'Make a Monster Craft Kit',category_name:'Creative kits',price:549,in_stock:true,description:'Everything needed for a colourful afternoon project.',images:[]}
+  ],
+  tech: [
+    {id:1,name:'Wireless Earbuds S2',category_name:'Audio',price:2499,compare_price:3299,badge_text:'Bluetooth 5.3',in_stock:true,description:'Clear audio, pocket case, and up to 24 hours battery.',images:[]},
+    {id:2,name:'65W USB-C Charger',category_name:'Charging',price:1899,in_stock:true,description:'Compact fast charging for compatible devices.',images:[]},
+    {id:3,name:'Braided USB-C Cable',category_name:'Accessories',price:499,in_stock:true,description:'Durable one metre cable with reinforced ends.',images:[]}
+  ],
+  midnight: [
+    {id:1,name:'Nocturne Automatic Watch',category_name:'Watches',price:12490,compare_price:14990,badge_text:'Limited release',in_stock:true,description:'A deep navy dial with a brushed steel case.',images:[]},
+    {id:2,name:'Onyx Desk Lamp',category_name:'Living',price:6890,in_stock:true,description:'Focused warm light in a sculptural dark finish.',images:[]},
+    {id:3,name:'Leather Travel Wallet',category_name:'Accessories',price:3290,in_stock:true,description:'A slim organizer for cards and travel documents.',images:[]}
   ]
 };
 
 function demoSnapshot(template) {
-  const design = template.design;
+  const design = template.design || template.preset;
   return {
     store: { store_name: template.name, slug: 'demo', tagline: template.description, primary_colour: template.colors[0], bg_colour: template.colors[1], accent_colour: template.colors[2],
       logo_url: design === 'smeram' ? '/assets/themes/smeram/smeram-logo.png' : null, whatsapp_number: '9876543210', address: 'Chennai', state: 'Tamil Nadu' },

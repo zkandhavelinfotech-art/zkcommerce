@@ -1,8 +1,12 @@
 const router = require('express').Router();
+const rateLimit = require('express-rate-limit');
 const pool = require('../db');
 const { checkoutSettings } = require('../services/checkout-settings');
+const publicReturnLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many return requests. Please try again later.' } });
+const preferenceLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 8, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many preference changes. Please try again later.' } });
 const inventory = require('../services/inventory');
 const waSender = require('../services/wa-sender');
+const orderEvents = require('../services/order-events');
 
 router.get('/:slug', async (req, res) => {
   try {
@@ -220,10 +224,25 @@ router.get('/:slug/shipping-rates', async (req, res) => {
   }
 });
 
+router.post('/:slug/returns',publicReturnLimiter,async(req,res)=>{
+  try{
+    const orderNumber=String(req.body.order_number||'').trim().slice(0,50),phone=String(req.body.phone||'').replace(/\D/g,'').slice(-15),reason=String(req.body.reason||'').trim().slice(0,120),note=String(req.body.customer_note||'').trim().slice(0,2000);
+    if(!orderNumber||phone.length<8||!reason)return res.status(400).json({error:'Enter your order number, order phone number, and a return reason'});
+    const {rows:stores}=await pool.query(`SELECT id FROM stores WHERE (LOWER(slug)=LOWER($1) OR LOWER(COALESCE(custom_domain,''))=LOWER($1)) AND status IN ('published','live') LIMIT 1`,[req.params.slug]);
+    if(!stores.length)return res.status(404).json({error:'We could not verify this order'});
+    const {rows:orders}=await pool.query('SELECT id,order_number,customer_phone,total_amount,status FROM orders WHERE store_id=$1 AND UPPER(order_number)=UPPER($2) LIMIT 1',[stores[0].id,orderNumber]);
+    const order=orders[0],storedPhone=String(order?.customer_phone||'').replace(/\D/g,'').slice(-15);
+    if(!order||storedPhone!==phone||order.status!=='delivered')return res.status(404).json({error:'We could not verify a delivered order with those details'});
+    const {rows}=await pool.query(`INSERT INTO return_requests(store_id,order_id,reason,customer_note,refund_amount)
+      VALUES($1,$2,$3,$4,$5) RETURNING id AS return_id,order_id,status AS return_status,requested_at`,[stores[0].id,order.id,reason,note||null,Number(order.total_amount)||0]);
+    res.status(201).json({return:rows[0],message:'Your return request was sent to the store. The store will review it and update you.'});
+  }catch(e){if(e.code==='23505'||e.code==='ER_DUP_ENTRY')return res.status(409).json({error:'A return request has already been submitted for this order'});res.status(500).json({error:'Unable to submit this return request'});}
+});
+
 router.post('/:slug/checkout',async(req,res)=>{
   const client=await pool.connect();
   try{
-    const {customer,items,payment_method,address,coupon_code,shipping_rate_id,whatsapp_opt_in}=req.body;
+    const {customer,items,payment_method,address,coupon_code,shipping_rate_id,whatsapp_opt_in,attribution}=req.body;
     if(!customer||!customer.name||!customer.phone||!address||!address.line1||!address.city||!address.state||!/^\d{6}$/.test(String(address.pincode||''))||!Array.isArray(items)||!items.length||items.length>50)return res.status(400).json({error:'Enter a complete shipping address with a valid 6-digit PIN code'});
     if(!['cod','razorpay'].includes(payment_method))return res.status(400).json({error:'Choose COD or Razorpay payment'});
     if(customer.email&&!/^\S+@\S+\.\S+$/.test(String(customer.email)))return res.status(400).json({error:'Enter a valid email address'});
@@ -235,6 +254,8 @@ router.post('/:slug/checkout',async(req,res)=>{
     const checkoutCfg=checkoutSettings(sr[0].published_snapshot.theme_config);
     if(!checkoutCfg[payment_method]){await client.query('ROLLBACK');return res.status(400).json({error:payment_method==='cod'?'Cash on delivery is not available for this store. Please pay online.':'Online payment is not available for this store.'});}
     if(coupon_code&&!checkoutCfg.show_coupon){await client.query('ROLLBACK');return res.status(400).json({error:'Discount codes are not available for this store.'});}
+    const {rows:activeSales}=await client.query('SELECT product_ids,discount_percent FROM flash_sales WHERE store_id=$1 AND active=true AND starts_at<=NOW() AND ends_at>NOW() FOR SHARE',[storeId]),saleRates=new Map();
+    for(const sale of activeSales){let ids=sale.product_ids;if(typeof ids==='string'){try{ids=JSON.parse(ids)}catch(_){ids=[]}}for(const id of Array.isArray(ids)?ids:[])saleRates.set(String(id),Math.max(saleRates.get(String(id))||0,Number(sale.discount_percent)||0));}
     for(const item of items){
       const p=products.find(x=>String(x.id)===String(item.product_id));
       const quantity=Number(item.quantity);
@@ -243,9 +264,9 @@ router.post('/:slug/checkout',async(req,res)=>{
       const variant=item.variant_id?inventory.activeVariants(p).find(v=>v.id===String(item.variant_id)):null;
       if(item.variant_id&&!variant){await client.query('ROLLBACK');return res.status(400).json({error:`That size of ${p.name} is no longer available`});}
       if(!variant&&inventory.hasVariants(p)){await client.query('ROLLBACK');return res.status(400).json({error:`Choose a size for ${p.name}`});}
-      const price=Number(variant?variant.price:p.price);
+      const basePrice=Number(variant?variant.price:p.price),saleDiscount=Number(saleRates.get(String(p.id))||0),price=saleDiscount?Math.round(basePrice*(100-saleDiscount)/100):basePrice;
       subtotal+=price*quantity;
-      lineItems.push({...p,product_id:p.id,price,quantity,variant_id:variant?variant.id:null,variant:variant?variant.label:(item.variant||null),size:variant?variant.label:(p.product_size||null),sku:variant&&variant.sku?variant.sku:p.sku});
+      lineItems.push({...p,product_id:p.id,price,compare_price:saleDiscount?basePrice:p.compare_price,sale_discount_percent:saleDiscount||null,quantity,variant_id:variant?variant.id:null,variant:variant?variant.label:(item.variant||null),size:variant?variant.label:(p.product_size||null),sku:variant&&variant.sku?variant.sku:p.sku});
     }
     try{await inventory.checkAvailability(client,storeId,lineItems.map(l=>({product_id:l.id,variant_id:l.variant_id,quantity:l.quantity})));}
     catch(stockErr){await client.query('ROLLBACK');return res.status(stockErr.status||409).json({error:stockErr.message});}
@@ -255,7 +276,11 @@ router.post('/:slug/checkout',async(req,res)=>{
       if(!rows.length){await client.query('ROLLBACK');return res.status(400).json({error:'Coupon is invalid, expired, or its usage limit was reached'});}
       coupon=rows[0];
       if(subtotal<Number(coupon.minimum_order)){await client.query('ROLLBACK');return res.status(400).json({error:`This coupon requires a minimum subtotal of ₹${coupon.minimum_order}`});}
-      discount_amount=coupon.discount_type==='percent'?Math.round(subtotal*Number(coupon.discount_value)/100):Math.min(subtotal,Number(coupon.discount_value));
+      const eligibleProducts=Array.isArray(coupon.eligible_product_ids)?coupon.eligible_product_ids:JSON.parse(coupon.eligible_product_ids||'[]'),eligibleCategories=Array.isArray(coupon.eligible_category_ids)?coupon.eligible_category_ids:JSON.parse(coupon.eligible_category_ids||'[]');
+      const eligibleSubtotal=eligibleProducts.length||eligibleCategories.length?lineItems.reduce((sum,item)=>eligibleProducts.includes(Number(item.product_id))||eligibleCategories.includes(Number(item.category_id))?sum+Number(item.price)*Number(item.quantity):sum,0):subtotal;
+      if(eligibleSubtotal<=0){await client.query('ROLLBACK');return res.status(400).json({error:'This coupon does not apply to the products in your cart'});}
+      discount_amount=coupon.discount_type==='percent'?Math.round(eligibleSubtotal*Number(coupon.discount_value)/100):Math.min(eligibleSubtotal,Number(coupon.discount_value));
+      if(coupon.max_discount!==null&&coupon.max_discount!==undefined)discount_amount=Math.min(discount_amount,Number(coupon.max_discount));
     }
     let shipping_amount=0,selectedShippingRate=null;
     // Built-in checkout badge: free shipping with GST included. It is not a database rate id.
@@ -273,9 +298,14 @@ router.post('/:slug/checkout',async(req,res)=>{
     const allowWaUpdates=checkoutCfg.show_whatsapp_updates===true;
     const isWaOptIn=allowWaUpdates&&(whatsapp_opt_in===true);
     const shippingAddress={...(address||{}),whatsapp_opt_in:isWaOptIn};
-    const {rows:[order]}=await client.query(`INSERT INTO orders(store_id,order_number,customer_name,customer_email,customer_phone,shipping_address,items,subtotal,discount_amount,gst_rate,gst_amount,shipping_amount,shipping_rate_id,total_amount,coupon_code,payment_method,payment_status,status)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id,order_number,total_amount,discount_amount,gst_amount,shipping_amount`,
-      [storeId,orderNum,String(customer.name).slice(0,150),customer.email||null,customer.phone||null,JSON.stringify(shippingAddress),JSON.stringify(lineItems),subtotal,discount_amount,gst_rate,gst_amount,shipping_amount,selectedShippingRate,total_amount,coupon?.code||null,payment_method,payment_method==='cod'?'cod':'unpaid',payment_method==='cod'?'confirmed':'pending']);
+    const attributionField=name=>typeof attribution?.[name]==='string'?attribution[name].trim().slice(0,name==='referrer'?255:120)||null:null;
+    let referringHost=null;
+    try{const rawReferrer=String(attribution?.referrer||'');const url=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(rawReferrer)?rawReferrer:'https://'+rawReferrer);if(['http:','https:'].includes(url.protocol)&&url.hostname.toLowerCase()!==String(req.hostname||'').toLowerCase())referringHost=url.hostname.slice(0,255);}catch{}
+    const attributionSource=attributionField('source')||referringHost||'direct';
+    const {rows:[order]}=await client.query(`INSERT INTO orders(store_id,order_number,customer_name,customer_email,customer_phone,shipping_address,items,subtotal,discount_amount,gst_rate,gst_amount,shipping_amount,shipping_rate_id,total_amount,coupon_code,attribution_source,attribution_medium,attribution_campaign,attribution_content,attribution_referrer,payment_method,cod_verification_status,payment_status,status)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id,order_number,total_amount,discount_amount,gst_amount,shipping_amount`,
+      [storeId,orderNum,String(customer.name).slice(0,150),customer.email||null,customer.phone||null,JSON.stringify(shippingAddress),JSON.stringify(lineItems),subtotal,discount_amount,gst_rate,gst_amount,shipping_amount,selectedShippingRate,total_amount,coupon?.code||null,attributionSource,attributionField('medium'),attributionField('campaign'),attributionField('content'),referringHost,payment_method,payment_method==='cod'?'pending':'not_required',payment_method==='cod'?'cod':'unpaid',payment_method==='cod'?'confirmed':'pending']);
+    await orderEvents.record(client, { storeId, orderId: order.id, eventType: 'order_created', title: 'Order placed', detail: payment_method === 'cod' ? 'Cash on delivery selected. Customer confirmation is required before packing.' : 'Razorpay payment is awaiting completion.', metadata: { payment_method, amount: total_amount } });
     for(const item of lineItems)await client.query('INSERT INTO order_items(order_id,product_id,quantity,price) VALUES($1,$2,$3,$4)',[order.id,item.id,item.quantity,item.price]);
     if(coupon)await client.query('UPDATE coupons SET used_count=used_count+1 WHERE id=$1',[coupon.id]);
     // COD is confirmed now, so its stock is taken in the same transaction; Razorpay orders take stock once paid.
@@ -338,4 +368,18 @@ router.post('/:slug/checkout',async(req,res)=>{
   }catch(e){await client.query('ROLLBACK').catch(()=>{});res.status(e.status||500).json({error:e.message});}
   finally{client.release();}
 });
+router.post('/:slug/contact-preferences',preferenceLimiter,async(req,res)=>{
+  try{
+    const orderNumber=String(req.body.order_number||'').trim().slice(0,50),phone=String(req.body.phone||'').replace(/\D/g,'').slice(-15);
+    if(!orderNumber||phone.length<8)return res.status(400).json({error:'Enter the order number and phone number used at checkout'});
+    const {rows:stores}=await pool.query(`SELECT id FROM stores WHERE (LOWER(slug)=LOWER($1) OR LOWER(COALESCE(custom_domain,''))=LOWER($1)) AND status IN ('published','live') LIMIT 1`,[req.params.slug]);
+    if(!stores.length)return res.status(404).json({error:'We could not verify this order'});
+    const {rows:orders}=await pool.query('SELECT id,customer_phone FROM orders WHERE store_id=$1 AND UPPER(order_number)=UPPER($2) LIMIT 1',[stores[0].id,orderNumber]);
+    if(!orders.length||String(orders[0].customer_phone||'').replace(/\D/g,'').slice(-15)!==phone)return res.status(404).json({error:'We could not verify an order with those details'});
+    if(pool.dialect==='mysql')await pool.query('INSERT INTO customer_contact_preferences(store_id,phone_digits,whatsapp_updates) VALUES($1,$2,FALSE) ON DUPLICATE KEY UPDATE whatsapp_updates=FALSE,updated_at=NOW()',[stores[0].id,phone]);
+    else await pool.query('INSERT INTO customer_contact_preferences(store_id,phone_digits,whatsapp_updates) VALUES($1,$2,FALSE) ON CONFLICT(store_id,phone_digits) DO UPDATE SET whatsapp_updates=FALSE,updated_at=NOW()',[stores[0].id,phone]);
+    res.json({updated:true,whatsapp_updates:false,message:'WhatsApp order updates are turned off for this phone number at this store.'});
+  }catch(error){res.status(500).json({error:'Unable to update contact preferences'});}
+});
+
 module.exports=router;

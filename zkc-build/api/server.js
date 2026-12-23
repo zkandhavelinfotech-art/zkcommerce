@@ -162,6 +162,7 @@ app.use('/api/stores',      require('./routes/stores'));
 app.use('/api/products',    require('./routes/products'));
 app.use('/api/categories',  require('./routes/categories'));
 app.use('/api/orders',      require('./routes/orders'));
+app.use('/api/returns',     require('./routes/returns'));
 app.use('/api/customers',   require('./routes/customers'));
 app.use('/api/payments',    require('./routes/payments'));
 app.use('/api/invoices',    require('./routes/invoices'));
@@ -267,8 +268,33 @@ async function serveStore(req, res, identifier, subpath = '/', basePathOverride 
   }
 
   const basePath = basePathOverride != null ? basePathOverride : (req.path.startsWith('/store/' + identifier) ? '/store/' + identifier : '');
-  res.type('html').send(renderStore(snapshot, { page, product, collection, template, showContact: !page, basePath }));
+  const canonicalPath = `${basePath || ''}${cleanSubpath === '/' ? '/' : cleanSubpath}`;
+  const canonicalUrl = `${req.protocol}://${req.get('host')}${canonicalPath}`;
+  const {rows:flashSales}=await pool.query('SELECT product_ids,discount_percent,starts_at,ends_at FROM flash_sales WHERE store_id=$1 AND active=true AND starts_at<=NOW() AND ends_at>NOW()',[store.id]);
+  res.type('html').send(renderStore(snapshot, { page, product, collection, template, showContact: !page, basePath, canonicalUrl, flashSales }));
 }
+
+const xmlEscape = value => String(value || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+async function serveStoreSitemap(req,res,identifier) {
+  const host=String(req.hostname||'').toLowerCase().replace(/^www\./,'');
+  const {rows}=await pool.query(`SELECT id,slug,custom_domain,published_snapshot,status FROM stores
+    WHERE LOWER(slug)=LOWER($1) OR LOWER(COALESCE(custom_domain,'')) IN (LOWER($2),LOWER($3)) LIMIT 1`,[identifier||host,host,`www.${host}`]);
+  if(!rows.length||!rows[0].published_snapshot)return res.status(404).type('text').send('Published store not found');
+  const store=rows[0];let snapshot=store.published_snapshot;
+  if(typeof snapshot==='string')snapshot=JSON.parse(snapshot);
+  const baseDomain=String(process.env.STORE_BASE_DOMAIN||'zkcommerce.in').toLowerCase();
+  const origin=store.custom_domain?`https://${String(store.custom_domain).replace(/^https?:\/\//i,'').replace(/\/$/,'')}`:`https://${store.slug}.${baseDomain}`;
+  const locations=[`${origin}/`];
+  (snapshot.products||[]).filter(product=>product.active!==false&&!product.unlisted&&product.slug).forEach(product=>locations.push(`${origin}/products/${encodeURIComponent(product.slug)}`));
+  (snapshot.categories||[]).filter(category=>category.active!==false).forEach(category=>{const slug=category.slug||String(category.name||'').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');if(slug)locations.push(`${origin}/collections/${encodeURIComponent(slug)}`)});
+  (snapshot.pages||[]).filter(page=>page.status==='published'&&page.slug).forEach(page=>locations.push(`${origin}/page/${encodeURIComponent(page.slug)}`));
+  const xml='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+locations.map(location=>`<url><loc>${xmlEscape(location)}</loc></url>`).join('')+'</urlset>';
+  res.type('application/xml').set('Cache-Control','public, max-age=300').send(xml);
+}
+app.get(['/sitemap.xml','/store/:slug/sitemap.xml','/api/sitemap/:slug'],async(req,res,next)=>{
+  try{await serveStoreSitemap(req,res,req.params.slug||null)}catch(error){next(error)}
+});
+app.get('/robots.txt',(req,res)=>res.type('text/plain').set('Cache-Control','public, max-age=300').send(`User-agent: *\nAllow: /\nSitemap: ${req.protocol}://${req.get('host')}/sitemap.xml\n`));
 
 // Serve assets for nested store and client paths (prevents HTML interception)
 app.use(['/store/:slug/assets', '/clients/:client/assets', '/clients/:client/merchant/assets', '/store/:slug/merchant/assets'], express.static(path.join(__dirname, '..', 'assets'), { fallthrough: true, maxAge: '7d' }));

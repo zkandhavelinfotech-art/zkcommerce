@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS stores (
   city VARCHAR(80), state VARCHAR(80), address TEXT, gst_number VARCHAR(20),
   razorpay_key_id VARCHAR(60),
   theme_config JSONB DEFAULT '{}'::jsonb,       -- section settings from the Store Builder
+  fulfillment_sla_hours SMALLINT NOT NULL DEFAULT 24,
+  fulfillment_sla_warning_percent SMALLINT NOT NULL DEFAULT 75,
+  fulfillment_timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Kolkata',
+  fulfillment_working_hours JSONB NOT NULL DEFAULT '{"mon":[[9,17]],"tue":[[9,17]],"wed":[[9,17]],"thu":[[9,17]],"fri":[[9,17]],"sat":[],"sun":[]}'::jsonb,
+  fulfillment_holidays JSONB NOT NULL DEFAULT '[]'::jsonb,
   published_snapshot JSONB DEFAULT NULL,        -- immutable public config/pages/products snapshot
   published_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -40,13 +45,15 @@ CREATE TABLE IF NOT EXISTS categories (
 CREATE TABLE IF NOT EXISTS products (
   id SERIAL PRIMARY KEY, store_id INT REFERENCES stores(id) ON DELETE CASCADE,
   category_id INT REFERENCES categories(id) ON DELETE SET NULL,
-  name VARCHAR(200) NOT NULL, slug VARCHAR(200), sku VARCHAR(100), description TEXT, ingredients TEXT,
+  name VARCHAR(200) NOT NULL, slug VARCHAR(200), sku VARCHAR(100), barcode VARCHAR(14), description TEXT, ingredients TEXT,
   price INT NOT NULL, compare_price INT,
   images JSONB DEFAULT '[]'::jsonb, variants JSONB DEFAULT '[]'::jsonb,
   in_stock BOOLEAN DEFAULT true, active BOOLEAN DEFAULT true, featured BOOLEAN DEFAULT false,
   badge_text VARCHAR(40),
   created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS barcode VARCHAR(14);
 
 CREATE TABLE IF NOT EXISTS orders (
   id SERIAL PRIMARY KEY, store_id INT REFERENCES stores(id) ON DELETE CASCADE,
@@ -85,7 +92,48 @@ CREATE TABLE IF NOT EXISTS coupons (
   code VARCHAR(40) NOT NULL, discount_type VARCHAR(12) NOT NULL CHECK(discount_type IN ('percent','fixed')),
   discount_value NUMERIC(10,2) NOT NULL CHECK(discount_value > 0), minimum_order INT DEFAULT 0,
   usage_limit INT, used_count INT DEFAULT 0, starts_at TIMESTAMPTZ, expires_at TIMESTAMPTZ,
-  active BOOLEAN DEFAULT true, created_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(store_id,code)
+  active BOOLEAN DEFAULT true, eligible_product_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  eligible_category_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(store_id,code)
+);
+
+CREATE TABLE IF NOT EXISTS customer_contact_preferences (
+  id BIGSERIAL PRIMARY KEY,
+  store_id INT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  phone_digits VARCHAR(20) NOT NULL,
+  whatsapp_updates BOOLEAN NOT NULL DEFAULT TRUE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(store_id,phone_digits)
+);
+
+CREATE TABLE IF NOT EXISTS customer_profiles (
+  store_id INT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  customer_key VARCHAR(255) NOT NULL,
+  tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+  note TEXT,
+  address_book JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY(store_id,customer_key)
+);
+
+CREATE TABLE IF NOT EXISTS customer_segments (
+  id BIGSERIAL PRIMARY KEY,
+  store_id INT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  name VARCHAR(80) NOT NULL,
+  tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+  match_mode VARCHAR(8) NOT NULL DEFAULT 'any',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(store_id,name)
+);
+
+CREATE TABLE IF NOT EXISTS whatsapp_campaign_drafts (
+  id BIGSERIAL PRIMARY KEY,
+  store_id INT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  segment_id BIGINT NOT NULL REFERENCES customer_segments(id) ON DELETE CASCADE,
+  name VARCHAR(100) NOT NULL,
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS contact_messages (

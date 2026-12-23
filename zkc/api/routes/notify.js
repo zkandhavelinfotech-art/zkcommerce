@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const pool = require('../db');
 const auth = require('../middleware/auth');
+const { storeFor } = require('./routeHelpers');
 const limiter = require('express-rate-limit')({ windowMs:60*60*1000, max:20, standardHeaders:true, legacyHeaders:false });
 
 router.post('/:slug/contact', limiter, async (req,res) => {
@@ -28,8 +29,8 @@ router.post('/:slug/notify', limiter, async (req,res) => {
 
 router.get('/:storeId/messages', auth, async(req,res)=>{
   try{
-    const own=await pool.query('SELECT id FROM stores WHERE id=$1 AND merchant_id=$2',[req.params.storeId,req.user.id]);
-    if(!own.rows.length)return res.status(404).json({error:'Store not found'});
+    const own=await storeFor(req,{storeId:req.params.storeId});
+    if(!own)return res.status(404).json({error:'Store not found'});
     const q=String(req.query.q||'').trim().slice(0,120),status=String(req.query.status||'').trim(),limit=Math.min(200,Math.max(1,Number(req.query.limit)||100));
     if(status&&!['unread','read','resolved'].includes(status))return res.status(400).json({error:'Invalid inbox status'});
     const [messages,notify,counts]=await Promise.all([
@@ -43,8 +44,8 @@ router.get('/:storeId/messages', auth, async(req,res)=>{
 
 router.patch('/:storeId/messages/:kind/:messageId', auth, async(req,res)=>{
   try{
-    const own=await pool.query('SELECT id FROM stores WHERE id=$1 AND merchant_id=$2',[req.params.storeId,req.user.id]);
-    if(!own.rows.length)return res.status(404).json({error:'Store not found'});
+    const own=await storeFor(req,{storeId:req.params.storeId});
+    if(!own)return res.status(404).json({error:'Store not found'});
     const table=req.params.kind==='contact'?'contact_messages':req.params.kind==='notify'?'notify_requests':null;
     if(!table)return res.status(400).json({error:'Message type must be contact or notify'});
     const status=String(req.body.status||'');
@@ -57,9 +58,8 @@ router.patch('/:storeId/messages/:kind/:messageId', auth, async(req,res)=>{
 
 router.post('/:storeId/whatsapp-test', auth, async(req,res)=>{
   try{
-    const own=await pool.query('SELECT * FROM stores WHERE id=$1 AND merchant_id=$2',[req.params.storeId,req.user.id]);
-    if(!own.rows.length)return res.status(404).json({error:'Store not found'});
-    const store=own.rows[0];
+    const store=await storeFor(req,{storeId:req.params.storeId});
+    if(!store)return res.status(404).json({error:'Store not found'});
     const phone=req.body.phone||store.whatsapp_number;
     if(!phone)return res.status(400).json({error:'Please configure a WhatsApp phone number for this store'});
     const whatsapp=require('../services/whatsapp');

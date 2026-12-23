@@ -49,6 +49,9 @@ router.put('/orders/:id/awb', auth, async (req, res) => {
   try {
     const store = await storeFor(req);
     if (!store) return res.status(404).json({ error: 'Store not found' });
+    const { rows: [current] } = await pool.query('SELECT payment_method,cod_verification_status FROM orders WHERE id=$1 AND store_id=$2', [Number(req.params.id), store.id]);
+    if (!current) return res.status(404).json({ error: 'Order not found' });
+    if (current.payment_method === 'cod' && current.cod_verification_status !== 'confirmed') return res.status(409).json({ error: 'Confirm the COD order with the customer before assigning an AWB.' });
     const order = await shipping.assignAwb(store.id, Number(req.params.id), req.body || {});
     if (!order) return res.status(404).json({ error: 'Order not found' });
     res.json({ order });
@@ -62,6 +65,7 @@ router.post('/orders/:id/book', auth, async (req, res) => {
     if (!store) return res.status(404).json({ error: 'Store not found' });
     const { rows: [order] } = await pool.query('SELECT * FROM orders WHERE id=$1 AND store_id=$2', [Number(req.params.id), store.id]);
     if (!order) return res.status(404).json({ error: 'Order not found' });
+    if (order.payment_method === 'cod' && order.cod_verification_status !== 'confirmed') return res.status(409).json({ error: 'Confirm the COD order with the customer before booking shipment.' });
     const settings = await shipping.settingsFor(store.id);
     const { awb, tracking_id, barcodes, vendor } = await shipping.ekartApi.createShipment(settings, order, store);
     const updated = await shipping.assignAwb(store.id, order.id, { awb, courier: settings.courier_name });

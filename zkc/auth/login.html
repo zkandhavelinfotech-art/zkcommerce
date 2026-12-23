@@ -105,6 +105,7 @@ body{font-family:'Inter',sans-serif;background:#0D0D1A;color:#fff;min-height:100
     <a href="forgot-password.html" class="forgot">Forgot password?</a>
     <button class="btn-primary" onclick="doLogin()">Continue with email →</button>
   </div>
+  <div class="card-footer"><a href="login.html?staff=1">Staff account sign in</a></div>
 
   <div class="demo-logins visible" id="demo-logins">
     <div class="demo-title" style="color:#831843;display:flex;align-items:center;gap:6px"><span>🌿</span> Smeram Naturals · Client Login</div>
@@ -178,6 +179,13 @@ var localPage = localHost || location.protocol === 'file:';
 var isLocalPort3000 = location.port === '3000';
 var fallbackApi = localPage ? (isLocalPort3000 ? location.origin + '/api' : 'http://localhost:3000/api') : (location.origin + '/api');
 var API_BASE = (typeof ZK !== 'undefined' && ZK && ZK.api) ? ZK.api : fallbackApi;
+var staffLoginMode = new URLSearchParams(window.location.search).get('staff') === '1';
+if (staffLoginMode) {
+  document.querySelector('.card-title').textContent = 'Staff sign in';
+  document.querySelector('.card-sub').textContent = 'Use the account created from your store invitation';
+  document.querySelector('.btn-primary').textContent = 'Sign in to staff portal';
+  document.getElementById('demo-logins').style.display = 'none';
+}
 if(['localhost','127.0.0.1'].includes(location.hostname))document.getElementById('demo-logins').classList.add('visible');
 function demoLogin(email){document.getElementById('email').value=email;document.getElementById('password').value=(email==='merchant@smeramnaturals.in'?'Smeram2026!':'demo1234');doLogin();}
 
@@ -226,7 +234,7 @@ async function doLogin(){
     var r = null, d = null;
     // 1. First try primary API_BASE
     try {
-      r = await fetch(API_BASE+'/auth/login',{
+      r = await fetch(API_BASE+(staffLoginMode?'/auth/staff/login':'/auth/login'),{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({email:em,password:pw})
       });
@@ -234,7 +242,7 @@ async function doLogin(){
     } catch (_) {}
 
     // 2. If primary API failed (e.g. GoDaddy PHP hosting without Node.js), fallback to PHP api.php
-    if (!d || (!r.ok && r.status !== 401)) {
+    if (!staffLoginMode && (!d || (!r.ok && r.status !== 401))) {
       var phpEndpoints = ['../api.php?route=auth/login', 'api.php?route=auth/login', '/api.php?route=auth/login'];
       for (var ep of phpEndpoints) {
         try {
@@ -259,6 +267,9 @@ async function doLogin(){
       var redirectUrl = params.get('redirect');
       if (redirectUrl) {
         window.location.href = redirectUrl;
+      } else if (d.user && d.user.kind === 'staff') {
+        var storeIdParam = d.user.store_id ? '?store_id=' + encodeURIComponent(d.user.store_id) : '';
+        window.location.href = '../merchant/index.html' + storeIdParam;
       } else if (d.user && d.user.role === 'admin') {
         window.location.href = '../admin/dashboard.html';
       } else if (d.user && d.user.role === 'packer') {

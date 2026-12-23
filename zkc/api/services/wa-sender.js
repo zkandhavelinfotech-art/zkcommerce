@@ -158,6 +158,7 @@ function customerOptedIn(order) {
   }
   return Boolean(address && [true, 1, '1', 'true'].includes(address.whatsapp_opt_in));
 }
+async function customerUpdatesAllowed(storeId,phone){const digits=String(phone||'').replace(/\D/g,'').slice(-15);if(!digits)return false;const {rows}=await pool.query('SELECT whatsapp_updates FROM customer_contact_preferences WHERE store_id=$1 AND phone_digits=$2 LIMIT 1',[storeId,digits]);return !rows.length||[true,1,'1'].includes(rows[0].whatsapp_updates)}
 
 /** New confirmed/paid order: confirmation to the customer + alert to customer care. Never throws. */
 async function notifyOrderConfirmed(storeId, order, store) {
@@ -165,7 +166,7 @@ async function notifyOrderConfirmed(storeId, order, store) {
     const wa = await orderMessages.loadSettings(storeId);
     if (!wa || !wa.enabled) return [];
     const out = [];
-    if (order.customer_phone && customerOptedIn(order)) out.push(await send(storeId, { kind: 'order_confirmation', to: order.customer_phone, text: orderMessages.render(wa.customer_template, order, store), order, store, orderId: order.id }));
+    if (order.customer_phone && customerOptedIn(order) && await customerUpdatesAllowed(storeId,order.customer_phone)) out.push(await send(storeId, { kind: 'order_confirmation', to: order.customer_phone, text: orderMessages.render(wa.customer_template, order, store), order, store, orderId: order.id }));
     if (wa.care_number) out.push(await send(storeId, { kind: 'care_alert', to: wa.care_number, text: orderMessages.render(wa.care_template, order, store), order, store, orderId: order.id }));
     return out;
   } catch (e) { console.warn('[WhatsApp] order notification error:', e.message); return []; }
@@ -175,7 +176,7 @@ async function notifyOrderConfirmed(storeId, order, store) {
 async function notifyShipment(storeId, order, store, stage) {
   try {
     const wa = await orderMessages.loadSettings(storeId);
-    if (!wa || !wa.enabled || !order.customer_phone || !customerOptedIn(order)) return [];
+    if (!wa || !wa.enabled || !order.customer_phone || !customerOptedIn(order) || !await customerUpdatesAllowed(storeId,order.customer_phone)) return [];
     const kind = stage === 'delivered' ? 'order_delivered' : 'order_shipped';
     const tpl = stage === 'delivered' ? wa.delivered_template : wa.shipped_template;
     return [await send(storeId, { kind, to: order.customer_phone, text: orderMessages.render(tpl, order, store), order, store, orderId: order.id })];

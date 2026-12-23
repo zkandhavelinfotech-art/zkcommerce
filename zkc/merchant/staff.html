@@ -1,72 +1,76 @@
-<!DOCTYPE html><html lang="en"><head>
-<script src="../zk-env.js"></script>
-<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
-<link rel="manifest" href="../manifest.json">
-<meta name="theme-color" content="#1565C0">
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Staff & Team — ZKCommerce</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="../assets/css/design-system.css"><style>body{background:var(--zk-chalk);overflow-x:hidden}@media(max-width:1080px){.zk-main{margin-left:0!important}}</style></head><body><div style="display:flex;min-height:100vh"><aside class="zk-sidebar" id="sidebar"><div class="zk-sidebar-logo"><div class="zk-nav-gem" style="width:30px;height:30px;font-size:14px">⚡</div>ZKCommerce</div><nav class="zk-sidebar-nav"><div class="zk-sidebar-section-label">Main</div><a href="merchant/dashboard.html" class="zk-sidebar-link "><span class="sl-icon">📊</span>Dashboard</a><a href="merchant/analytics.html" class="zk-sidebar-link "><span class="sl-icon">📈</span>Analytics</a><div class="zk-sidebar-section-label">Catalogue</div><a href="merchant/products.html" class="zk-sidebar-link "><span class="sl-icon">🛍️</span>Products</a><a href="merchant/inventory.html" class="zk-sidebar-link "><span class="sl-icon">🏭</span>Inventory</a><div class="zk-sidebar-section-label">Orders</div><a href="merchant/orders.html" class="zk-sidebar-link "><span class="sl-icon">📦</span>Orders<span class="sl-badge">12</span></a><a href="merchant/shipping-label.html" class="zk-sidebar-link "><span class="sl-icon">🚚</span>Shipping</a><div class="zk-sidebar-section-label">Finance</div><a href="merchant/gst-report.html" class="zk-sidebar-link "><span class="sl-icon">🧾</span>GST reports</a><div class="zk-sidebar-section-label">Marketing</div><a href="merchant/loyalty.html" class="zk-sidebar-link "><span class="sl-icon">⭐</span>Loyalty</a><a href="merchant/campaigns.html" class="zk-sidebar-link "><span class="sl-icon">📣</span>Campaigns</a><a href="merchant/reviews.html" class="zk-sidebar-link "><span class="sl-icon">💬</span>Reviews</a><a href="merchant/coupons.html" class="zk-sidebar-link "><span class="sl-icon">🎟</span>Coupons</a><a href="merchant/returns.html" class="zk-sidebar-link "><span class="sl-icon">↩️</span>Returns<span class="sl-badge">3</span></a><a href="merchant/payouts.html" class="zk-sidebar-link "><span class="sl-icon">💰</span>Payouts</a><div class="zk-sidebar-section-label">Team</div><a href="merchant/staff.html" class="zk-sidebar-link active"><span class="sl-icon">👥</span>Staff</a><div class="zk-sidebar-section-label">Settings</div><a href="merchant/store-settings.html" class="zk-sidebar-link "><span class="sl-icon">⚙️</span>Settings</a></nav><div class="zk-sidebar-footer"><a href="../storefront/home.html" target="_blank" style="font-size:12px;color:rgba(255,255,255,.4);margin-bottom:8px;display:block">🌐 View store</a><a href="setup.html" style="font-size:12px;color:rgba(255,107,0,.6);font-weight:700;margin-bottom:8px;display:block">🧙 Setup wizard</a><a href="../auth/login.html" style="font-size:12px;color:rgba(255,255,255,.3)">Sign out</a></div></aside><div class="zk-main" style="margin-left:240px"><div style="background:#fff;border-bottom:1px solid var(--zk-border);height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;position:sticky;top:0;z-index:100"><div style="font-family:var(--font-display);font-size:16px;font-weight:800">Staff & Team</div><div style="display:flex;align-items:center;gap:14px"><a href="../storefront/home.html" target="_blank" style="font-size:12px;font-weight:700;color:var(--zk-fire)">🌐 View store</a><div style="width:34px;height:34px;border-radius:50%;background:var(--g-fire);display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff">R</div></div></div><div class="zk-page">
-<div class="zk-page-header flex-between"><div><div class="zk-page-title">Staff & Team</div><div class="zk-page-sub">Manage team accounts and permissions</div></div><button class="btn btn-primary btn-sm" onclick="invS()">+ Invite staff</button></div>
-<div class="alert alert-info" style="margin-bottom:20px">👥 Growth plan includes <strong>unlimited staff accounts</strong>. Each gets their own login and role-based access.</div>
-<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px">
-  <div class="zk-stat-card" style="text-align:center"><div class="zk-stat-value fire-text">4</div><div class="zk-stat-label">Active staff</div></div>
-  <div class="zk-stat-card" style="text-align:center"><div class="zk-stat-value" style="color:#4F46E5">2</div><div class="zk-stat-label">Pending invite</div></div>
-  <div class="zk-stat-card" style="text-align:center"><div class="zk-stat-value" style="color:#16A34A">∞</div><div class="zk-stat-label">Seats remaining</div></div>
-</div>
-<div class="zk-table-wrap">
-  <table class="zk-table"><thead><tr><th>Staff member</th><th>Role</th><th>Permissions</th><th>Last active</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-    <tr><td><div style="display:flex;align-items:center;gap:10px"><div style="width:36px;height:36px;border-radius:50%;background:var(--g-fire);display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;font-size:13px">R</div><div><div class="col-primary">Rajan Kumar</div><div style="font-size:11px;color:var(--zk-dim)">rajan@rajanTextiles.in</div></div></div></td><td><span class="badge badge-fire">Owner</span></td><td>Full access</td><td>Now</td><td><span class="status status-delivered">Active</span></td><td><span style="font-size:12px;color:var(--zk-dim)">You</span></td></tr>
-    <tr><td><div style="display:flex;align-items:center;gap:10px"><div style="width:36px;height:36px;border-radius:50%;background:var(--g-brand);display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;font-size:13px">S</div><div><div class="col-primary">Sunita Devi</div><div style="font-size:11px;color:var(--zk-dim)">sunita@rajanTextiles.in</div></div></div></td><td><span class="badge badge-brand">Manager</span></td><td>Orders, products, reports</td><td>2h ago</td><td><span class="status status-delivered">Active</span></td><td><div style="display:flex;gap:5px"><button class="btn btn-secondary btn-sm" onclick="toast.info('Role editor')">Edit</button><button class="btn btn-secondary btn-sm" onclick="toast.warning('Staff removed')">Remove</button></div></td></tr>
-    <tr><td><div style="display:flex;align-items:center;gap:10px"><div style="width:36px;height:36px;border-radius:50%;background:#E2E8F0;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--zk-muted);font-size:13px">M</div><div><div class="col-primary">Manoj P.</div><div style="font-size:11px;color:var(--zk-dim)">manoj@rajanTextiles.in</div></div></div></td><td><span class="badge badge-amber">Warehouse</span></td><td>Inventory, shipping labels</td><td>Yesterday</td><td><span class="status status-delivered">Active</span></td><td><div style="display:flex;gap:5px"><button class="btn btn-secondary btn-sm" onclick="toast.info('Role editor')">Edit</button><button class="btn btn-secondary btn-sm" onclick="toast.warning('Staff removed')">Remove</button></div></td></tr>
-    <tr><td><div style="display:flex;align-items:center;gap:10px"><div style="width:36px;height:36px;border-radius:50%;background:#FDE68A;display:flex;align-items:center;justify-content:center;font-weight:800;color:#92400E;font-size:13px">P</div><div><div class="col-primary">Selvam M.</div><div style="font-size:11px;color:var(--zk-dim)">packer@smeramnaturals.in</div></div></div></td><td><span class="badge" style="background:#FEF3C7;color:#92400E;border:1px solid #FCD34D">Packer</span></td><td>Packaging queue & shipping labels only (No financials/settings)</td><td>Today</td><td><span class="status status-delivered">Active</span></td><td><div style="display:flex;gap:5px"><button class="btn btn-secondary btn-sm" onclick="toast.info('Packer role active')">Edit</button><button class="btn btn-secondary btn-sm" onclick="toast.warning('Staff removed')">Remove</button></div></td></tr>
-    <tr><td><div style="display:flex;align-items:center;gap:10px"><div style="width:36px;height:36px;border-radius:50%;background:#F1F5F9;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--zk-muted);font-size:13px">K</div><div><div class="col-primary">Karthik R.</div><div style="font-size:11px;color:var(--zk-dim)">karthik@gmail.com</div></div></div></td><td><span class="badge badge-green">Support</span></td><td>View orders, reply to reviews</td><td>Never</td><td><span class="status status-processing">Pending</span></td><td><div style="display:flex;gap:5px"><button class="btn btn-secondary btn-sm" onclick="toast.success('Invite resent!')">Resend</button><button class="btn btn-secondary btn-sm" onclick="toast.warning('Invite cancelled')">Cancel</button></div></td></tr>
-  </tbody></table>
-</div>
-<script>function invS(){const e=prompt('Staff email:');if(e){const r=prompt('Role (Manager/Warehouse/Packer/Support):','Packer');if(r)toast.success('Invite sent to '+e+' as '+r);}}</script>
-</div></div></div><script src="../assets/js/app.js"></script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="../zk-env.js"></script>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Staff & Team — ZKCommerce</title>
+  <link rel="stylesheet" href="../assets/css/design-system.css">
+  <style>
+    body{background:var(--zk-chalk);margin:0}.page{max-width:1100px;margin:auto;padding:28px}
+    .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+    .notice{padding:14px 16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;color:#1e3a8a;margin-bottom:20px}
+    .table-wrap{overflow:auto;background:#fff;border:1px solid var(--zk-border);border-radius:12px}
+    .actions{display:flex;gap:8px}.muted{color:var(--zk-muted)}
+    @media(max-width:650px){.page{padding:16px}.top{align-items:flex-start;gap:12px;flex-direction:column}}
+  </style>
+</head>
+<body>
+<main class="page">
+  <div class="top"><div><h1 class="zk-page-title">Staff & Team</h1><p class="zk-page-sub">Manage the staff directory for this store.</p></div><button class="btn btn-primary" id="add-staff">Add staff member</button></div>
+  <div class="notice">Invitations are emailed with a one-time link that expires in 48 hours. Staff access is checked on every API request. Managers can use most store tools; operators can manage products, stock, orders, shipping, and uploads; support can access orders, customers, and marketing. Staff cannot manage team accounts or platform settings.</div>
+  <div class="table-wrap"><table class="zk-table"><thead><tr><th>Staff member</th><th>Role</th><th>Permissions</th><th>Status</th><th>Added</th><th>Actions</th></tr></thead><tbody id="staff-tbody"><tr><td colspan="6" class="muted" style="text-align:center;padding:28px">Loading staff…</td></tr></tbody></table></div>
+  <section style="max-width:1100px;margin:26px auto;padding:0 28px 28px"><div class="top" style="margin-bottom:12px"><div><h2 class="zk-section-title">Recent team changes</h2><p class="zk-page-sub">Invitations, role updates, access changes, and removals from the last 100 events.</p></div></div><div class="table-wrap"><table class="zk-table"><thead><tr><th>Change</th><th>Staff member</th><th>By</th><th>Details</th><th>When</th></tr></thead><tbody id="staff-audit"><tr><td colspan="5" class="muted" style="text-align:center;padding:24px">Loading history…</td></tr></tbody></table></div></section>
+</main>
+<script src="../assets/js/app.js"></script>
 <script>
-var API_BASE = ZK.api;
-async function loadStaff() {
-  var token = auth.token;
-  if (!token || token.startsWith('demo_token')) return;
-  try {
-    var r = await fetch(API_BASE + '/staff', { headers: { 'Authorization': 'Bearer ' + token }});
-    var d = await r.json();
-    var tbody = document.getElementById('staff-tbody');
-    if (!tbody || !d.staff) return;
-    if (!d.staff.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:var(--zk-muted)">No staff yet. Invite your first team member.</td></tr>'; return; }
-    tbody.innerHTML = d.staff.map(function(s) {
-      return '<tr><td><div class="col-primary">' + (s.name||'Pending') + '</div><div style="font-size:11px;color:var(--zk-dim)">' + (s.email||'-') + '</div></td>'
-        + '<td><span class="badge badge-brand">' + s.role + '</span></td>'
-        + '<td>' + (s.last_login ? fmt.date(s.last_login) : 'Never') + '</td>'
-        + '<td><span class="status status-' + (s.status==='active'?'delivered':'processing') + '">' + s.status + '</span></td>'
-        + '<td><button class="btn btn-secondary btn-sm" onclick="removeStaff(' + s.user_id + ')">Remove</button></td>'
-        + '</tr>';
-    }).join('');
-  } catch(e) {}
+const API_BASE=ZK.api;
+const roleLabels={operator:'Operator',manager:'Manager',support:'Support'};
+const roleAccess={manager:'Products · Inventory · Orders · Customers · Analytics · Marketing · Support inbox · Shipping · Finance · Settings · Uploads',operator:'Products · Inventory · Orders · Shipping · Uploads',support:'Orders · Customers · Support inbox · Reviews'};
+const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function staffToken(){return window.auth&&auth.token;}
+async function api(path,options={}){
+  const token=staffToken();
+  if(!token) throw new Error('Sign in to manage staff.');
+  const response=await fetch(API_BASE+path,{...options,headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,...(options.headers||{})}});
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(body.error||'Request failed.');
+  return body;
 }
-async function inviteStaff() {
-  var email = prompt('Staff email address:');
-  if (!email) return;
-  var role = prompt('Role (manager/warehouse/packer/support):', 'packer');
-  var token = auth.token;
-  try {
-    var r = await fetch(API_BASE + '/staff/invite', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-      body: JSON.stringify({ email: email, role: role || 'support', permissions: {} })
-    });
-    var d = await r.json();
-    toast.success(d.message || 'Invite sent to ' + email);
-    loadStaff();
-  } catch(e) { toast.error('Server error'); }
+function tell(message,isError=false){if(window.toast&&toast[isError?'error':'success'])toast[isError?'error':'success'](message);else alert(message);}
+async function loadStaff(){
+  const tbody=document.getElementById('staff-tbody');
+  try{
+    const data=await api('/staff');
+    tbody.innerHTML=data.staff.length?data.staff.map(s=>{const active=s.active===true||s.active===1||s.active==='1';const hasLogin=s.has_login===true||s.has_login===1||s.has_login==='1';return `<tr><td><div class="col-primary">${escapeHtml(s.name)}</div><div class="muted" style="font-size:12px">${escapeHtml(s.email)}</div></td><td><span class="badge badge-brand">${escapeHtml(roleLabels[s.role]||s.role)}</span></td><td>${escapeHtml((s.permissions||[]).length?s.permissions.join(' · '):(roleAccess[s.role]||'No access'))}</td><td><span class="status status-${active?'delivered':'processing'}">${active?(hasLogin?'Active · Login ready':'Invite pending'):'Inactive'}</span></td><td>${s.created_at?new Date(s.created_at).toLocaleDateString(): '—'}</td><td><div class="actions"><button class="btn btn-secondary btn-sm" onclick="editStaff(${Number(s.id)})">Edit</button>${!hasLogin&&active?`<button class="btn btn-secondary btn-sm" onclick="resendInvite(${Number(s.id)})">Resend invite</button>`:''}<button class="btn btn-secondary btn-sm" onclick="toggleStaff(${Number(s.id)},${!active})">${active?'Deactivate':'Activate'}</button><button class="btn btn-secondary btn-sm" onclick="removeStaff(${Number(s.id)})">Remove</button></div></td></tr>`}).join(''):'<tr><td colspan="6" class="muted" style="text-align:center;padding:28px">No staff members added yet.</td></tr>';
+  }catch(error){tbody.innerHTML=`<tr><td colspan="6" style="text-align:center;padding:28px;color:#b91c1c">${escapeHtml(error.message)}</td></tr>`;}
 }
-async function removeStaff(userId) {
-  if (!confirm('Remove this staff member?')) return;
-  var token = auth.token;
-  try {
-    await fetch(API_BASE + '/staff/' + userId, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + token }});
-    toast.success('Staff removed'); loadStaff();
-  } catch(e) { toast.error('Server error'); }
+function auditValue(value){return Array.isArray(value)?value.join(', '):value===undefined||value===null?'—':String(value);}
+async function loadStaffAudit(){
+  const tbody=document.getElementById('staff-audit');
+  try{
+    const data=await api('/staff/audit');
+    tbody.innerHTML=data.events.length?data.events.map(e=>{const before=e.before_data||{},after=e.after_data||{},keys=[...new Set([...Object.keys(before),...Object.keys(after)])],changes=keys.filter(k=>JSON.stringify(before[k])!==JSON.stringify(after[k])).map(k=>`${k.replace(/_/g,' ')}: ${auditValue(before[k])} → ${auditValue(after[k])}`).join(' · ')||'Invitation event';return `<tr><td><span class="badge badge-brand">${escapeHtml(e.action.replace(/_/g,' '))}</span></td><td>${escapeHtml(e.staff_email||'—')}</td><td>${escapeHtml(e.actor_name||e.actor_email||'Store owner')}</td><td>${escapeHtml(changes)}</td><td>${e.created_at?new Date(e.created_at).toLocaleString():'—'}</td></tr>`}).join(''):'<tr><td colspan="5" class="muted" style="text-align:center;padding:24px">No team changes recorded yet.</td></tr>';
+  }catch(error){tbody.innerHTML=`<tr><td colspan="5" style="text-align:center;padding:24px;color:#b91c1c">${escapeHtml(error.message)}</td></tr>`;}
 }
-document.addEventListener('DOMContentLoaded', loadStaff);
+async function addStaff(){
+  const name=prompt('Staff member name:');if(!name)return;
+  const email=prompt('Staff email address:');if(!email)return;
+  const role=(prompt('Role: operator, manager, or support','operator')||'').trim().toLowerCase();
+  if(!Object.hasOwn(roleLabels,role)){tell('Choose operator, manager, or support.',true);return;}
+  try{await api('/staff',{method:'POST',body:JSON.stringify({name,email,role,permissions:[]})});tell('Invitation sent to '+email+'.');await loadStaff();await loadStaffAudit();}catch(error){tell(error.message,true);}
+}
+async function editStaff(id){
+  const row=await api('/staff');const member=row.staff.find(s=>Number(s.id)===id);if(!member)return;
+  const name=prompt('Staff member name:',member.name);if(name===null)return;
+  const role=(prompt('Role: operator, manager, or support',member.role)||'').trim().toLowerCase();
+  if(!Object.hasOwn(roleLabels,role)){tell('Choose operator, manager, or support.',true);return;}
+  try{await api('/staff/'+id,{method:'PATCH',body:JSON.stringify({name,role})});tell('Staff record updated.');await loadStaff();await loadStaffAudit();}catch(error){tell(error.message,true);}
+}
+async function toggleStaff(id,active){try{await api('/staff/'+id,{method:'PATCH',body:JSON.stringify({active})});await loadStaff();await loadStaffAudit();}catch(error){tell(error.message,true);}}
+async function resendInvite(id){const {staff}=await api('/staff');const member=staff.find(s=>Number(s.id)===id);if(!member)return;try{const result=await api('/staff',{method:'POST',body:JSON.stringify({name:member.name,email:member.email,role:member.role,permissions:member.permissions||[]})});tell(result.message||'Invitation resent.');await loadStaff();await loadStaffAudit();}catch(error){tell(error.message,true);}}
+async function removeStaff(id){if(!confirm('Remove this staff record?'))return;try{await api('/staff/'+id,{method:'DELETE'});tell('Staff record removed.');await loadStaff();await loadStaffAudit();}catch(error){tell(error.message,true);}}
+document.getElementById('add-staff').addEventListener('click',addStaff);
+loadStaff();loadStaffAudit();
 </script>
-</body></html>
+</body>
+</html>

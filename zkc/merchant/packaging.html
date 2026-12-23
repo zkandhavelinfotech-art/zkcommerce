@@ -39,11 +39,13 @@ tr.sel td{background:var(--brand-soft)}td.addr{max-width:300px}.muted{color:var(
 .label .meta{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #cbd5e1;padding-top:5px;font-size:11px}
 .label .cod{font-size:14px;font-weight:900;border:2px solid #000;padding:2px 6px;display:inline-block}
 .label .items{font-size:10.5px;border-top:1px solid #e2e8f0;padding-top:4px}.label .from{font-size:10.5px;border-top:1px solid #cbd5e1;padding-top:5px;margin-top:auto}
+.packing-slip{width:186mm;min-height:273mm;margin:0 auto;padding:8mm;color:#111827;background:#fff;font-size:12px;line-height:1.45;page-break-after:always;break-after:page}
+.packing-slip h2{font-size:22px;margin:0}.packing-slip .ps-top{display:flex;justify-content:space-between;gap:18px;border-bottom:2px solid #111827;padding-bottom:12px}.packing-slip .ps-muted{color:#64748b}.packing-slip .ps-order{font-size:18px;font-weight:800}.packing-slip .ps-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0}.packing-slip .ps-box{border:1px solid #cbd5e1;border-radius:7px;padding:10px}.packing-slip table{min-width:0;margin-top:16px}.packing-slip th{position:static;background:#f1f5f9}.packing-slip .ps-check{font-size:16px;letter-spacing:3px;white-space:nowrap}.packing-slip .ps-footer{margin-top:22px;border-top:1px solid #cbd5e1;padding-top:12px}
 .preview{margin-top:12px;border:1px solid var(--line);border-radius:10px;background:#e2e8f0;padding:12px;overflow:auto;max-height:520px}
 .preview .sheet{background:#fff;margin:0 auto 12px;box-shadow:0 2px 10px rgba(0,0,0,.12)}
 @media print{
   body{background:#fff}header,main{display:none!important}#printArea{display:block!important}
-  .label{border-color:#000}
+  .label{border-color:#000}.packing-slip{width:auto;min-height:0;margin:0;padding:0;border:0}
 }
 @media(max-width:640px){header h1{font-size:15px}main{padding:12px 10px 50px}}
 </style>
@@ -89,6 +91,7 @@ tr.sel td{background:var(--brand-soft)}td.addr{max-width:300px}.muted{color:var(
         <button class="btn sm" id="holdSelBtn" style="border-color:#f59e0b;color:#b45309;font-weight:700" title="Put selected orders on hold (not ready for packaging / pickup)">⏸ Hold selected</button>
         <button class="btn sm" id="releaseHoldSelBtn" style="border-color:#10b981;color:#047857;font-weight:700" title="Mark selected orders ready for packaging & Ekart booking">▶ Ready selected</button>
         <button class="btn sm" id="csvBtn">⬇ CSV</button>
+        <button class="btn sm primary" id="packingSlipBtn" style="background:#0f172a;border-color:#0f172a" title="Print one itemized warehouse packing slip per selected order">Print packing slips</button>
         <button class="btn sm" id="packedBtn">✔ Mark selected as packed</button>
         <a class="btn sm" href="shipments.html" style="text-decoration:none;border-color:#0284c7;color:#0284c7;font-weight:600">🚚 Shipments &amp; AWBs →</a>
       </div>
@@ -257,11 +260,12 @@ function renderRows() {
                 ? '<span class="pill" style="background:#eff6ff;color:#1e40af;border:1.5px solid #93c5fd;font-weight:700;font-size:11px;padding:3px 9px;display:inline-block;margin-top:4px;border-radius:12px">✔ Packed</span>' 
                 : '<span class="pill" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;font-weight:700;font-size:11px;padding:3px 9px;display:inline-block;margin-top:4px;border-radius:12px">' + esc(o.status) + '</span>'))}
         </div>
+        ${isCod(o) && o.cod_verification_status !== 'confirmed' ? '<div style="margin-top:5px;color:#b45309;font-size:11px;font-weight:800">Confirm COD with customer before packing</div>' : ''}
       </td>
-      <td>${esc(o.customer_name)}<div class="muted">${esc(o.customer_phone)}</div></td>
+      <td>${esc(o.customer_name)}<div class="muted">${esc(o.customer_phone)}</div><div class="muted">Fulfillment: ${esc(o.assigned_staff_name || 'Unassigned')}</div></td>
       <td class="addr">${esc([a.line1 || a.address, a.city, a.state].filter(Boolean).join(', '))}${a.pincode ? ' — <b>' + esc(a.pincode) + '</b>' : ''}</td>
       <td>${it.map(x => esc(x.name) + ' × ' + (Number(x.quantity) || 1)).join('<br>')}</td>
-      <td>${isCod(o) ? '<span class="pill cod">COD ' + money(o.total_amount) + '</span>' : '<span class="pill paid">Prepaid</span>'}<div class="muted">${money(o.total_amount)}</div></td>
+      <td>${isCod(o) ? '<span class="pill cod">COD ' + money(o.total_amount) + '</span>' : '<span class="pill paid">Prepaid</span>'}<div class="muted">${isCod(o) && o.cod_verification_status !== 'confirmed' ? 'Customer confirmation pending' : money(o.total_amount)}</div></td>
       <td>${esc(o.invoice_number || '—')}</td>
       <td style="white-space:nowrap">
         ${o.whatsapp && o.whatsapp.customer_url ? `<a class="btn sm wa" target="_blank" rel="noopener" href="${esc(o.whatsapp.customer_url)}" title="Message the customer">💬 Customer</a>` : ''}
@@ -286,7 +290,7 @@ function renderSummary() {
   head.indeterminate = sel.length > 0 && sel.length < data.orders.length;
   const syncBtn = document.getElementById('syncEkartBtn');
   if (syncBtn) syncBtn.disabled = !sel.length;
-  document.getElementById('printBtn').disabled = document.getElementById('csvBtn').disabled = document.getElementById('packedBtn').disabled = !sel.length;
+  document.getElementById('printBtn').disabled = document.getElementById('csvBtn').disabled = document.getElementById('packedBtn').disabled = document.getElementById('packingSlipBtn').disabled = !sel.length;
 }
 
 // ── Labels ──
@@ -339,6 +343,27 @@ function printLabels() {
   window.print();
 }
 
+function packingSlipHtml(o) {
+  const a = addr(o), lineItems = items(o), shop = data.store || {};
+  const itemRows = lineItems.length ? lineItems.map((item, i) => {
+    const qty = Number(item.quantity || item.qty || 1);
+    const variant = [item.variant, item.size, item.colour || item.color].filter(Boolean).join(' / ');
+    return `<tr><td>${i + 1}</td><td><strong>${esc(item.name || item.product_name || 'Product')}</strong>${variant ? `<div class="ps-muted">${esc(variant)}</div>` : ''}${item.sku ? `<div class="ps-muted">SKU: ${esc(item.sku)}</div>` : ''}</td><td>${qty}</td><td class="ps-check">â–¡</td></tr>`;
+  }).join('') : '<tr><td>1</td><td>Order items</td><td>1</td><td class="ps-check">â–¡</td></tr>';
+  const address = [a.line1 || a.address, a.line2, a.city || o.city, a.state || o.state, a.pincode || o.pincode].filter(Boolean).join(', ');
+  const payment = isCod(o) ? `COD â€” collect ${money(o.total_amount)}` : 'Prepaid â€” no amount due';
+  const placed = o.created_at ? new Date(o.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : 'â€”';
+  return `<article class="packing-slip"><div class="ps-top"><div><h2>${esc(shop.store_name || 'Packing slip')}</h2><div class="ps-muted">${esc(shop.address || '')}${shop.city ? `, ${esc(shop.city)}` : ''}${shop.state ? `, ${esc(shop.state)}` : ''}</div>${shop.whatsapp_number ? `<div>Store contact: ${esc(shop.whatsapp_number)}</div>` : ''}</div><div style="text-align:right"><div class="ps-order">${esc(o.order_number || ('#' + o.id))}</div><div class="ps-muted">Placed ${esc(placed)}</div><div style="margin-top:5px;font-weight:800">${esc(payment)}</div></div></div><div class="ps-grid"><section class="ps-box"><strong>SHIP TO</strong><div style="font-size:15px;font-weight:700;margin-top:5px">${esc(o.customer_name || 'Customer')}</div><div>${esc(address || 'Address not provided')}</div>${o.customer_phone ? `<div>Phone: ${esc(o.customer_phone)}</div>` : ''}</section><section class="ps-box"><strong>PACKING CHECK</strong><div style="margin-top:8px">Order items: ${lineItems.reduce((n, x) => n + Number(x.quantity || x.qty || 1), 0)}</div><div style="margin-top:5px">Packed by: ____________________</div><div style="margin-top:5px">Checked by: ___________________</div></section></div><table><thead><tr><th style="width:38px">#</th><th>Product</th><th style="width:70px">Qty</th><th style="width:90px">Checked</th></tr></thead><tbody>${itemRows}</tbody></table><div class="ps-footer"><strong>Customer note / special instructions</strong><div style="min-height:42px;margin-top:6px">${esc(o.customer_note || o.order_note || '—')}</div><div class="ps-muted">Packing slip for fulfilment. Prices are not shown.</div></div></article>`;
+}
+
+function printPackingSlips() {
+  const orders = data.orders.filter(o => selected.has(o.id));
+  if (!orders.length) return status('Select at least one order to print packing slips.', 'var(--warn)');
+  document.getElementById('pageSize').textContent = '@page{size:A4;margin:12mm}';
+  document.getElementById('printArea').innerHTML = orders.map(packingSlipHtml).join('');
+  window.print();
+}
+
 function downloadCsv() {
   const cols = ['Order ID', 'Order Date', 'Invoice No', 'Customer Name', 'Phone', 'Email', 'Address', 'City', 'State', 'Pincode', 'Payment Mode', 'COD Amount', 'Order Value', 'Products', 'Total Quantity'];
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
@@ -359,14 +384,14 @@ function downloadCsv() {
 async function markPacked() {
   const ids = [...selected];
   if (!confirm(`Mark ${ids.length} order(s) as packed?`)) return;
-  try { const r = await api('/orders/packaging/mark-packed', { method: 'POST', body: JSON.stringify({ order_ids: ids }) }); await load(); status(`✅ ${r.updated} order(s) marked as packed — see “Packed, not shipped”.`, 'var(--brand)'); }
+  try { const r = await api('/orders/packaging/mark-packed', { method: 'POST', body: JSON.stringify({ order_ids: ids }) }); await load(); status(`✅ ${r.updated} order(s) marked as packed.${r.skipped ? ` ${r.skipped} skipped: COD confirmation is required or the order is already processed.` : ''}`, r.skipped ? 'var(--warn)' : 'var(--brand)'); }
   catch (e) { status('❌ ' + e.message, 'var(--err)'); }
 }
 
 async function syncToEkart() {
-  const readyOrders = data.orders.filter(o => selected.has(o.id) && o.status !== 'on_hold' && o.ekart_status !== 'On Hold');
+  const readyOrders = data.orders.filter(o => selected.has(o.id) && o.status !== 'on_hold' && o.ekart_status !== 'On Hold' && (!isCod(o) || o.cod_verification_status === 'confirmed'));
   const ids = readyOrders.map(o => o.id);
-  if (!ids.length) return status('Selected orders are currently On Hold or already booked. Release hold first.', 'var(--warn)');
+  if (!ids.length) return status('Selected orders are on hold, already booked, or waiting for COD customer confirmation.', 'var(--warn)');
   if (!confirm(`Sync and book ${ids.length} selected order(s) directly with Ekart?\n\nThis will generate official active Ekart AWBs and register them in both portals (on-hold orders skipped).`)) return;
   const btn = document.getElementById('syncEkartBtn');
   btn.disabled = true;
@@ -478,6 +503,7 @@ document.getElementById('selNone').onclick = () => { selected.clear(); renderRow
 document.getElementById('headCheck').onchange = e => { selected = e.target.checked ? new Set(data.orders.map(o => o.id)) : new Set(); renderRows(); };
 ['layout', 'copies', 'optItems', 'optFrom'].forEach(id => document.getElementById(id).onchange = renderPreview);
 document.getElementById('printBtn').onclick = printLabels;
+document.getElementById('packingSlipBtn').onclick = printPackingSlips;
 document.getElementById('csvBtn').onclick = downloadCsv;
 document.getElementById('packedBtn').onclick = markPacked;
 const syncBtnEl = document.getElementById('syncEkartBtn');

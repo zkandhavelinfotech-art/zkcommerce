@@ -134,11 +134,32 @@ body{background:var(--zk-chalk);overflow-x:hidden}
           </div>
         </div>
 
+        <div class="card" id="fulfillments-card">
+          <h3 style="font-family:var(--font-display);font-size:15px;font-weight:800;margin-bottom:6px">Packages & tracking</h3>
+          <p style="font-size:12px;color:var(--zk-dim);margin:0 0 12px">Ship different item quantities in separate parcels. The order advances to shipped or delivered when every quantity is covered.</p>
+          <div id="fulfillment-packages" style="display:flex;flex-direction:column;gap:10px"></div>
+          <div id="fulfillment-create" style="border-top:1px solid var(--zk-border);margin-top:14px;padding-top:12px">
+            <div id="fulfillment-lines" style="display:flex;flex-direction:column;gap:8px"></div>
+            <input class="field" id="package-courier" style="margin-top:10px" placeholder="Courier name">
+            <input class="field" id="package-tracking" style="margin-top:8px" placeholder="Tracking number">
+            <input class="field" id="package-tracking-url" style="margin-top:8px" placeholder="Tracking URL (optional, HTTPS)">
+            <input class="field" id="package-actual-cost" type="number" min="0" step="0.01" style="margin-top:8px" placeholder="Actual carrier cost (₹, optional)">
+            <button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="createOrderPackage()">Create shipped package</button>
+          </div>
+        </div>
+
         <!-- Internal Notes Card -->
         <div class="card">
           <h3 style="font-family:var(--font-display);font-size:15px;font-weight:800;margin-bottom:12px">📝 Internal note</h3>
           <textarea class="field" id="order-notes" rows="3" placeholder="Private merchant note (not visible to customer)…"></textarea>
           <button class="btn btn-secondary btn-sm" style="margin-top:8px" onclick="saveNote()">Save note</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">
+            <select class="field" id="contact-channel"><option value="phone">Phone</option><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="sms">SMS</option><option value="other">Other</option></select>
+            <select class="field" id="contact-outcome"><option value="reached">Customer reached</option><option value="message_sent">Message sent</option><option value="no_answer">No answer</option><option value="attempted">Attempted</option></select>
+          </div>
+          <textarea class="field" id="contact-note" rows="2" style="margin-top:8px" placeholder="Contact summary (optional)"></textarea>
+          <button class="btn btn-secondary btn-sm" style="margin-top:8px" onclick="logCustomerContact()">Log customer contact</button>
+          <div id="order-event-feed" style="margin-top:16px;display:flex;flex-direction:column;gap:10px"></div>
         </div>
       </div>
 
@@ -181,6 +202,11 @@ body{background:var(--zk-chalk);overflow-x:hidden}
             <input type="text" id="awb-number" class="field" placeholder="AWB / Docket Number" style="font-size:13px">
           </div>
           <div class="field-group" style="margin-bottom:12px">
+            <label class="field-label" style="font-size:12px;font-weight:700">Actual carrier cost (₹)</label>
+            <div style="display:flex;gap:6px"><input type="number" min="0" step="0.01" id="order-actual-shipping-cost" class="field" placeholder="Enter carrier charge" style="font-size:13px"><button class="btn btn-secondary btn-sm" onclick="saveOrderShippingCost()">Save</button></div>
+            <div style="font-size:10px;color:var(--zk-muted);margin-top:4px">For orders without split packages.</div>
+          </div>
+          <div class="field-group" style="margin-bottom:12px">
             <label class="field-label" style="font-size:12px;font-weight:700">Order Status</label>
             <select class="field" id="select-status" style="font-size:13px">
               <option value="new">New</option>
@@ -189,11 +215,16 @@ body{background:var(--zk-chalk);overflow-x:hidden}
               <option value="on_hold">⏸ On Hold (Package Not Ready)</option>
               <option value="shipped">Shipped (Dispatched)</option>
               <option value="delivered">Delivered</option>
+              <option value="returned">Returned</option>
               <option value="cancelled">Cancelled</option>
             </select>
           </div>
+          <div class="field-group" style="margin-bottom:12px">
+            <label class="field-label" style="font-size:12px;font-weight:700" for="fulfillment-assignee">Fulfillment owner</label>
+            <div style="display:flex;gap:6px"><select class="field" id="fulfillment-assignee" style="font-size:13px;flex:1"><option value="">Unassigned</option></select><button id="assign-fulfillment-btn" class="btn btn-secondary btn-sm" onclick="saveFulfillmentAssignment()">Assign</button></div>
+          </div>
           <button class="btn btn-primary btn-sm btn-full" onclick="saveFulfillment()">Save Shipping &amp; Status</button>
-          <button class="btn btn-outline btn-sm btn-full" style="margin-top:8px;color:#dc2626;border-color:#fca5a5;background:#fff5f5;font-weight:700;cursor:pointer" onclick="deleteCurrentOrder()">❌ Cancel &amp; Delete Order</button>
+          <button id="cancel-order-btn" class="btn btn-outline btn-sm btn-full" style="margin-top:8px;color:#dc2626;border-color:#fca5a5;background:#fff5f5;font-weight:700;cursor:pointer" onclick="cancelCurrentOrder()">Cancel order</button>
         </div>
 
         <!-- Payment Details -->
@@ -204,6 +235,15 @@ body{background:var(--zk-chalk);overflow-x:hidden}
             Status: <span class="status status-delivered" style="display:inline;padding:3px 8px;border-radius:6px;font-weight:700" id="payment-status">Paid</span><br>
             Razorpay Ref: <span style="font-family:monospace;color:var(--zk-fire);font-weight:700" id="razorpay-ref">—</span><br>
             Invoice #: <span style="font-weight:700;color:var(--zk-ink)" id="invoice-number">—</span>
+          </div>
+          <div id="cod-verification-panel" hidden style="margin-top:14px;padding:12px;border:1px solid #fed7aa;border-radius:8px;background:#fff7ed">
+            <div style="font-weight:800;color:#9a3412">COD customer confirmation</div>
+            <div id="cod-verification-status" style="font-size:12px;margin-top:4px"></div>
+            <div id="cod-verification-note" style="font-size:12px;color:var(--zk-muted);margin-top:3px"></div>
+            <div id="cod-verification-actions" style="display:flex;gap:8px;margin-top:10px">
+              <button class="btn btn-primary btn-sm" onclick="setCodVerification('confirmed')">Customer confirmed</button>
+              <button class="btn btn-outline btn-sm" style="color:#b91c1c;border-color:#fca5a5" onclick="setCodVerification('rejected')">Customer declined</button>
+            </div>
           </div>
           <button class="btn btn-secondary btn-sm btn-full" style="margin-top:12px" onclick="openInvoice()">
             🧾 View / Print Tax Invoice
@@ -223,6 +263,11 @@ var CURRENT_ORDER = null;
 function getOrderId() {
   var params = new URLSearchParams(window.location.search);
   return params.get('id') || null;
+}
+
+function orderApiUrl(route) {
+  if (API_BASE.indexOf('?') !== -1) return API_BASE + route;
+  return API_BASE.replace(/\/$/, '') + '/' + route;
 }
 
 function money(n) {
@@ -295,6 +340,15 @@ async function loadOrder() {
   var pStatus = (o.payment_status || '').toLowerCase();
   var oStatus = (o.order_status || o.status || '').toLowerCase();
   var pMethod = (o.payment_method || '').toLowerCase();
+  var codPanel = document.getElementById('cod-verification-panel');
+  if (codPanel) codPanel.hidden = pMethod !== 'cod';
+  if (pMethod === 'cod') {
+    var codState = o.cod_verification_status || 'pending';
+    setEl('cod-verification-status', codState === 'confirmed' ? 'Confirmed with customer' : codState === 'rejected' ? 'Customer declined' : 'Confirmation required before packing');
+    setEl('cod-verification-note', o.cod_verification_note || '');
+    var codActions = document.getElementById('cod-verification-actions');
+    if (codActions) codActions.style.display = codState === 'pending' && !['cancelled','shipped','delivered'].includes(oStatus) ? 'flex' : 'none';
+  }
   var isPaid = (pStatus === 'paid' || ['confirmed', 'processing', 'shipped', 'delivered'].indexOf(oStatus) !== -1 || (pMethod === 'cod' && oStatus !== 'cancelled'));
   var invFormatted = o.invoice_number || ('SM-' + String(o.id).padStart(2, '0')); setEl('invoice-number', isPaid ? invFormatted : 'Pending Payment (No Invoice)');
   var btnInvTop = document.getElementById('btn-invoice');
@@ -342,8 +396,13 @@ async function loadOrder() {
   if (cInp) cInp.value = o.courier || '';
   var aInp = document.getElementById('awb-number');
   if (aInp) aInp.value = o.tracking_number || o.awb_number || '';
+  var costInput = document.getElementById('order-actual-shipping-cost');
+  if (costInput) costInput.value = o.actual_shipping_cost == null ? '' : Number(o.actual_shipping_cost).toFixed(2);
   var sSel = document.getElementById('select-status');
   if (sSel) sSel.value = o.order_status || o.status || 'new';
+  await loadFulfillmentAssignees(o);
+  var cancelBtn = document.getElementById('cancel-order-btn');
+  if (cancelBtn) cancelBtn.hidden = ['shipped','delivered','returned','cancelled'].indexOf(oStatus) !== -1;
 
   setEl('timeline-status-title', 'Status: ' + (o.order_status || o.status || 'new').toUpperCase());
   setEl('timeline-status-desc', (o.courier ? (o.courier + ' tracking: ' + (o.tracking_number || 'pending')) : 'Ready to pack and dispatch'));
@@ -386,6 +445,147 @@ async function loadOrder() {
   setEl('order-shipping', money(o.shipping_amount || o.shipping || 0));
   setEl('order-gst', money(o.gst_amount || o.gst || 0));
   setEl('order-total', totalAmt);
+  await loadOrderFulfillments();
+  await loadOrderEvents();
+}
+
+async function loadOrderFulfillments() {
+  var oid = getOrderId(), host = document.getElementById('fulfillment-packages'), linesHost = document.getElementById('fulfillment-lines'), create = document.getElementById('fulfillment-create');
+  if (!oid || !host || !linesHost) return;
+  var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+  var response = await fetch(orderApiUrl('orders/' + oid + '/fulfillments'), { headers: { Authorization: 'Bearer ' + token } });
+  var data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Unable to load packages');
+  var exceptionResponse = await fetch(orderApiUrl('orders/' + oid + '/fulfillment-exceptions'), { headers: { Authorization: 'Bearer ' + token } });
+  var exceptionData = exceptionResponse.ok ? await exceptionResponse.json() : { exceptions: [] };
+  host.replaceChildren();
+  (data.fulfillments || []).forEach(function (pkg) {
+    var row = document.createElement('div'); row.style.cssText = 'padding:10px;border:1px solid var(--zk-border);border-radius:8px';
+    var title = document.createElement('strong'); title.textContent = 'Package ' + pkg.package_number + ' · ' + pkg.status; row.appendChild(title);
+    var detail = document.createElement('div'); detail.style.cssText = 'font-size:12px;color:var(--zk-dim);margin-top:4px'; detail.textContent = pkg.courier + ' · ' + pkg.tracking_number; row.appendChild(detail);
+    var costRow = document.createElement('div'); costRow.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:7px';
+    var costInput = document.createElement('input'); costInput.className = 'field'; costInput.type = 'number'; costInput.min = '0'; costInput.step = '0.01'; costInput.placeholder = 'Actual carrier cost (₹)'; costInput.value = pkg.actual_shipping_cost == null ? '' : Number(pkg.actual_shipping_cost).toFixed(2); costInput.style.maxWidth = '180px'; costInput.dataset.packageCost = pkg.id;
+    var costButton = document.createElement('button'); costButton.className = 'btn btn-secondary btn-sm'; costButton.textContent = 'Save cost'; costButton.onclick = function () { savePackageShippingCost(pkg.id); };
+    costRow.append(costInput, costButton); row.appendChild(costRow);
+    var parts = Array.isArray(pkg.items) ? pkg.items : (typeof pkg.items === 'string' ? JSON.parse(pkg.items || '[]') : []);
+    var summary = document.createElement('div'); summary.style.cssText = 'font-size:12px;margin-top:4px'; summary.textContent = parts.map(function (part) { var line = (data.lines || [])[part.line_index]; return (line ? line.name : 'Item') + ' × ' + part.quantity; }).join(', '); row.appendChild(summary);
+    if (pkg.tracking_url && /^https:\/\//i.test(pkg.tracking_url)) { var link = document.createElement('a'); link.href = pkg.tracking_url; link.target = '_blank'; link.rel = 'noopener'; link.textContent = 'Track package'; link.style.cssText = 'display:inline-block;margin-top:5px;font-size:12px'; row.appendChild(link); }
+    if (pkg.status !== 'delivered') { var button = document.createElement('button'); button.className = 'btn btn-secondary btn-sm'; button.style.marginTop = '8px'; button.textContent = 'Mark delivered'; button.onclick = function () { markOrderPackageDelivered(pkg.id); }; row.appendChild(button); }
+    var packageExceptions = (exceptionData.exceptions || []).filter(function (entry) { return Number(entry.fulfillment_id) === Number(pkg.id); });
+    packageExceptions.forEach(function (entry) { var log = document.createElement('div'); log.style.cssText = 'font-size:11px;color:var(--zk-dim);margin-top:7px;padding-top:6px;border-top:1px solid var(--zk-border)'; log.textContent = new Date(entry.created_at).toLocaleString('en-IN') + ' · ' + entry.event_type.replace(/_/g,' ') + ' · ' + entry.action.replace(/_/g,' ') + ': ' + entry.note + (entry.follow_up_at ? ' · follow up ' + new Date(entry.follow_up_at).toLocaleString('en-IN') : ''); row.appendChild(log); });
+    if (pkg.status !== 'delivered') {
+      var exceptionBox = document.createElement('div'); exceptionBox.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px';
+      var reason = document.createElement('select'); reason.className = 'field'; reason.dataset.exceptionReason = pkg.id; reason.innerHTML = '<option value="delivery_failed">Delivery failed</option><option value="customer_unreachable">Customer unreachable</option><option value="address_issue">Address issue</option><option value="customer_refused">Customer refused</option>';
+      var action = document.createElement('select'); action.className = 'field'; action.dataset.exceptionAction = pkg.id; action.innerHTML = '<option value="contact_customer">Contact customer</option><option value="retry_delivery">Retry delivery</option><option value="address_correction">Correct address</option><option value="rto_initiated">Initiate RTO</option>';
+      var note = document.createElement('input'); note.className = 'field'; note.placeholder = 'Follow-up note'; note.dataset.exceptionNote = pkg.id; note.style.gridColumn = '1 / -1';
+      var followUp = document.createElement('input'); followUp.className = 'field'; followUp.type = 'datetime-local'; followUp.dataset.exceptionFollowup = pkg.id;
+      var save = document.createElement('button'); save.className = 'btn btn-secondary btn-sm'; save.textContent = 'Record exception'; save.onclick = function () { recordPackageException(pkg.id); };
+      exceptionBox.append(reason, action, note, followUp, save); row.appendChild(exceptionBox);
+    }
+    host.appendChild(row);
+  });
+  if (!(data.fulfillments || []).length) host.textContent = 'No packages shipped yet.';
+  linesHost.replaceChildren();
+  (data.lines || []).forEach(function (line, index) {
+    if (line.remaining_quantity <= 0) return;
+    var row = document.createElement('label'); row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px';
+    var text = document.createElement('span'); text.textContent = line.name + ' · ' + line.remaining_quantity + ' remaining'; row.appendChild(text);
+    var input = document.createElement('input'); input.type = 'number'; input.min = '0'; input.max = String(line.remaining_quantity); input.step = '1'; input.value = '0'; input.dataset.lineIndex = String(index); input.className = 'field package-qty'; input.style.width = '88px'; row.appendChild(input); linesHost.appendChild(row);
+  });
+  if (create) create.hidden = !['confirmed','processing'].includes(String(CURRENT_ORDER && CURRENT_ORDER.status || '').toLowerCase()) || !(data.lines || []).some(function (line) { return line.remaining_quantity > 0; });
+}
+
+async function createOrderPackage() {
+  var items = Array.from(document.querySelectorAll('.package-qty')).map(function (input) { return { line_index: Number(input.dataset.lineIndex), quantity: Number(input.value) }; }).filter(function (item) { return item.quantity > 0; });
+  var courier = document.getElementById('package-courier').value.trim(), tracking = document.getElementById('package-tracking').value.trim();
+  if (!items.length || !courier || !tracking) { alert('Select package quantities and enter courier and tracking number.'); return; }
+  var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+  var response = await fetch(orderApiUrl('orders/' + getOrderId() + '/fulfillments'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ store_id: CURRENT_ORDER.store_id, items: items, courier: courier, tracking_number: tracking, tracking_url: document.getElementById('package-tracking-url').value.trim(), actual_shipping_cost: document.getElementById('package-actual-cost').value || null }) });
+  var data = await response.json(); if (!response.ok) { alert(data.error || 'Unable to create package'); return; }
+  document.getElementById('package-tracking').value = ''; document.getElementById('package-tracking-url').value = ''; await loadOrderFulfillments(); await loadOrder();
+}
+
+async function markOrderPackageDelivered(id) {
+  var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+  var response = await fetch(orderApiUrl('orders/' + getOrderId() + '/fulfillments/' + id + '/delivered'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ store_id: CURRENT_ORDER.store_id }) });
+  var data = await response.json(); if (!response.ok) { alert(data.error || 'Unable to update package'); return; }
+  await loadOrder();
+}
+
+async function savePackageShippingCost(id) {
+  var field = document.querySelector('[data-package-cost="' + id + '"]'), token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+  var response = await fetch(orderApiUrl('orders/' + getOrderId() + '/shipping-cost'), { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ store_id: CURRENT_ORDER.store_id, fulfillment_id: id, actual_shipping_cost: field.value }) });
+  var data = await response.json(); if (!response.ok) { alert(data.error || 'Unable to save shipping cost'); return; }
+  await loadOrderFulfillments();
+}
+
+async function saveOrderShippingCost() {
+  var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '', cost = document.getElementById('order-actual-shipping-cost').value;
+  var response = await fetch(orderApiUrl('orders/' + getOrderId() + '/shipping-cost'), { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ store_id: CURRENT_ORDER.store_id, actual_shipping_cost: cost }) });
+  var data = await response.json(); if (!response.ok) { alert(data.error || 'Unable to save shipping cost'); return; }
+  CURRENT_ORDER.actual_shipping_cost = Number(cost); alert('Actual carrier cost saved.');
+}
+
+async function recordPackageException(id) {
+  var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+  var response = await fetch(orderApiUrl('orders/' + getOrderId() + '/fulfillments/' + id + '/exceptions'), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ store_id: CURRENT_ORDER.store_id, event_type: document.querySelector('[data-exception-reason="' + id + '"]').value, action: document.querySelector('[data-exception-action="' + id + '"]').value, note: document.querySelector('[data-exception-note="' + id + '"]').value.trim(), follow_up_at: document.querySelector('[data-exception-followup="' + id + '"]').value || null }) });
+  var data = await response.json(); if (!response.ok) { alert(data.error || 'Unable to record delivery exception'); return; }
+  await loadOrder();
+}
+
+async function loadOrderEvents() {
+  var host = document.getElementById('order-event-feed'), oid = getOrderId();
+  if (!host || !oid) return;
+  host.replaceChildren();
+  try {
+    var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+    var response = await fetch(orderApiUrl('orders/' + oid + '/events'), { headers: { 'Authorization': 'Bearer ' + token } });
+    var data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Unable to load order activity');
+    if (!data.events || !data.events.length) { host.textContent = 'No order activity recorded yet.'; host.style.color = 'var(--zk-muted)'; host.style.fontSize = '12px'; return; }
+    data.events.forEach(function (event) {
+      var item = document.createElement('div');
+      item.style.cssText = 'border-left:2px solid var(--zk-border);padding:2px 0 8px 10px';
+      var heading = document.createElement('div');
+      heading.style.cssText = 'font-size:12px;font-weight:700;color:var(--zk-ink)';
+      heading.textContent = event.title || event.event_type;
+      var meta = document.createElement('div');
+      meta.style.cssText = 'font-size:11px;color:var(--zk-muted)';
+      meta.textContent = new Date(event.created_at).toLocaleString('en-IN') + (event.actor_name ? ' · ' + event.actor_name : ' · System');
+      item.append(heading, meta);
+      if (event.detail) { var detail = document.createElement('div'); detail.style.cssText = 'font-size:12px;color:var(--zk-dim);white-space:pre-wrap;margin-top:3px'; detail.textContent = event.detail; item.appendChild(detail); }
+      host.appendChild(item);
+    });
+  } catch (e) { host.textContent = e.message; host.style.color = '#b91c1c'; }
+}
+
+async function loadFulfillmentAssignees(order) {
+  var select = document.getElementById('fulfillment-assignee');
+  if (!select) return;
+  try {
+    var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+    var response = await fetch(orderApiUrl('orders/fulfillment/assignees'), { headers: { 'Authorization': 'Bearer ' + token } });
+    var data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Unable to load staff');
+    var assignButton = document.getElementById('assign-fulfillment-btn');
+    if (assignButton) assignButton.disabled = !data.can_assign;
+    select.disabled = !data.can_assign;
+    select.replaceChildren(new Option('Unassigned', ''));
+    (data.assignees || []).forEach(function (staff) { select.add(new Option(staff.name + ' · ' + staff.role, String(staff.id))); });
+    select.value = order.assigned_staff_id ? String(order.assigned_staff_id) : '';
+  } catch (e) { select.replaceChildren(new Option(order.assigned_staff_name || 'Staff assignment unavailable', order.assigned_staff_id || '')); }
+}
+
+async function saveFulfillmentAssignment() {
+  var oid = getOrderId(), select = document.getElementById('fulfillment-assignee');
+  if (!oid || !select) return;
+  try {
+    var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+    var response = await fetch(orderApiUrl('orders/' + oid + '/assignment'), { method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ staff_id: select.value || null, store_id: CURRENT_ORDER && CURRENT_ORDER.store_id }) });
+    var data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Unable to assign order');
+    await loadOrder();
+  } catch (e) { alert(e.message || 'Unable to assign order'); }
 }
 
 function openInvoice() {
@@ -413,7 +613,7 @@ async function saveFulfillment() {
   var status = document.getElementById('select-status').value;
 
   if (status === 'cancelled') {
-    deleteCurrentOrder();
+    cancelCurrentOrder();
     return;
   }
 
@@ -435,36 +635,59 @@ async function saveFulfillment() {
   }
 }
 
-async function deleteCurrentOrder() {
+async function setCodVerification(action) {
+  var oid = getOrderId();
+  if (!oid || !CURRENT_ORDER) return;
+  var note = action === 'rejected' ? prompt('Why did the customer decline the COD order?') : (prompt('How did the customer confirm? (optional)', 'Confirmed by phone') || '');
+  if (action === 'rejected' && (!note || !note.trim())) return;
+  if (!confirm(action === 'confirmed' ? 'Record this COD order as confirmed by the customer?' : 'Cancel this declined COD order and restore its reserved stock?')) return;
+  var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+  try {
+    var response = await fetch(orderApiUrl('orders/' + oid + '/cod-verification'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ action: action, note: String(note || '').trim(), store_id: CURRENT_ORDER.store_id })
+    });
+    var result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'COD verification failed');
+    alert(result.message);
+    await loadOrder();
+  } catch (e) { alert(e.message || 'Failed to save COD verification'); }
+}
+
+async function cancelCurrentOrder() {
   var oid = getOrderId();
   if (!oid) return;
   var orderNo = CURRENT_ORDER?.order_number || ('Order #' + oid);
-  var confirmed = confirm(
-    '⚠️ Are you sure you want to CANCEL and PERMANENTLY DELETE ' + orderNo + '?\n\n' +
-    'This will immediately:\n' +
-    '• Delete this order from the orders table\n' +
-    '• Delete associated packaging manifests & shipping tracking\n' +
-    '• Delete associated GST tax invoices & payment records\n' +
-    '• Return reserved items back to inventory\n\n' +
-    'This action cannot be undone. Click OK to proceed.'
-  );
-  if (!confirmed) return;
+  var reason = prompt('Reason for cancelling ' + orderNo + ':');
+  if (!reason || !reason.trim()) return;
+  if (!confirm('Cancel ' + orderNo + '? Paid Razorpay orders will create a full refund request. The order history will be retained.')) return;
 
+  var cancellationSaved = false;
   try {
-    var endpoint = (typeof API_BASE !== 'undefined' && API_BASE) ? (API_BASE + 'orders/' + oid) : ('/api/orders/' + oid);
+    var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+    var endpoint = orderApiUrl('orders/' + oid + '/cancel');
     var r = await fetch(endpoint, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('zk_token') || '') }
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ reason: reason.trim(), store_id: CURRENT_ORDER && CURRENT_ORDER.store_id })
     });
     var d = await r.json();
-    if (d && (d.success || !d.error)) {
-      alert(d.message || ('Order ' + orderNo + ' was cancelled and permanently deleted.'));
-      window.location.href = 'index.html';
+    if (!r.ok) throw new Error(d.error || 'Cancellation failed');
+    cancellationSaved = true;
+    if (d.refund_return_id) {
+      var refundEndpoint = orderApiUrl('returns/' + d.refund_return_id + '/razorpay-refund');
+      var refundResponse = await fetch(refundEndpoint, { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } });
+      var refundData = await refundResponse.json();
+      if (!refundResponse.ok) throw new Error('Order cancelled. Refund is recorded and can be retried in Returns & refunds: ' + (refundData.error || 'provider unavailable'));
+      alert(d.message + ' ' + refundData.message);
     } else {
-      alert(d.error || 'Failed to delete order');
+      alert(d.message || ('Order ' + orderNo + ' was cancelled.'));
     }
+    await loadOrder();
   } catch(e) {
-    alert('Failed to connect to server: ' + e.message);
+    alert(e.message || 'Failed to connect to server');
+    if (cancellationSaved) await loadOrder();
   }
 }
 
@@ -489,12 +712,34 @@ function autoGenerateAwb() {
   }
 }
 
+async function logCustomerContact() {
+  var oid = getOrderId();
+  if (!oid) return;
+  try {
+    var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+    var response = await fetch(orderApiUrl('orders/' + oid + '/communications'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ channel: document.getElementById('contact-channel').value, outcome: document.getElementById('contact-outcome').value, note: document.getElementById('contact-note').value.trim(), store_id: CURRENT_ORDER && CURRENT_ORDER.store_id }) });
+    var data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Unable to log customer contact');
+    document.getElementById('contact-note').value = '';
+    await loadOrderEvents();
+  } catch (e) { alert(e.message || 'Unable to log customer contact'); }
+}
+
 function openPackagingLabel() {
   window.open('packaging.html', '_blank');
 }
 
-function saveNote() {
-  alert('Internal note saved.');
+async function saveNote() {
+  var oid = getOrderId(), field = document.getElementById('order-notes'), note = field && field.value.trim();
+  if (!oid || !note) return alert('Enter an internal note first.');
+  try {
+    var token = (window.auth && window.auth.token) || localStorage.getItem('zk_token') || '';
+    var response = await fetch(orderApiUrl('orders/' + oid + '/notes'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ note: note, store_id: CURRENT_ORDER && CURRENT_ORDER.store_id }) });
+    var data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Unable to save note');
+    field.value = '';
+    await loadOrderEvents();
+  } catch (e) { alert(e.message || 'Unable to save note'); }
 }
 
 document.addEventListener('DOMContentLoaded', loadOrder);

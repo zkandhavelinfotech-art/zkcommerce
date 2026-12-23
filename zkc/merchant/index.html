@@ -1022,6 +1022,11 @@
           </div>
         </div>
 
+        <div class="card" id="merchantActionCenter" style="margin-bottom:18px">
+          <div class="card-head"><div><h2>Action center</h2><p id="actionCenterSummary" style="margin:4px 0 0;font-size:13px;color:var(--muted)">Loading store tasks…</p></div><button class="btn-outline btn-sm" type="button" onclick="loadActionCenter()">Refresh</button></div>
+          <div id="actionCenterItems" style="display:grid;gap:8px"><div style="color:var(--muted);font-size:13px">Loading…</div></div>
+        </div>
+
         <div class="card">
           <div class="card-head">
             <h2>Recent Orders</h2>
@@ -1140,7 +1145,7 @@
             <h1 class="page-title">Customers CRM</h1>
             <p class="page-sub">Customer purchase history and order analytics aggregated from store orders.</p>
           </div>
-          <button class="btn-outline btn-sm" id="btnExportCustomers">📥 Export CSV</button>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="customerSegmentSelect" class="field"><option value="">All customers</option></select><button type="button" class="btn-outline btn-sm" id="btnSaveCustomerSegment">Save tag segment</button><button class="btn-outline btn-sm" id="btnExportCustomers">📥 Export CSV</button></div>
         </div>
 
         <div class="card">
@@ -1153,9 +1158,10 @@
                   <th>Orders Count</th>
                   <th>Lifetime Spend</th>
                   <th>Last Order</th>
+                  <th>Tags</th>
                 </tr>
               </thead>
-              <tbody><tr><td colspan="5" style="text-align:center;color:var(--muted)">Loading customer database…</td></tr></tbody>
+              <tbody><tr><td colspan="6" style="text-align:center;color:var(--muted)">Loading customer database…</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -1650,6 +1656,11 @@
           <div class="card-head"><div><h2>Message outbox</h2><p style="margin:4px 0 0;font-size:13px;color:var(--muted)" id="outboxSummary">Every WhatsApp message the store sent or still needs to send.</p></div>
             <div style="display:flex;gap:6px"><select id="outboxFilter"><option value="">All</option><option value="pending">Waiting (one-click)</option><option value="failed">Failed</option><option value="sent">Sent</option></select><button class="btn-outline btn-sm" id="btnReloadOutbox">Refresh</button></div></div>
           <div class="table-wrap"><table id="outboxTable"><thead><tr><th>When</th><th>Type</th><th>To</th><th>Message</th><th>Status</th><th></th></tr></thead><tbody><tr><td colspan="6" style="color:var(--muted)">Loading…</td></tr></tbody></table></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><div><h2>Segment campaign drafts</h2><p style="margin:4px 0 0;font-size:13px;color:var(--muted)">Prepare WhatsApp copy for a saved customer audience. Saving a draft does not send messages.</p></div></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0"><input id="waCampaignName" class="field" maxlength="100" placeholder="Campaign name"><select id="waCampaignSegment" class="field"><option value="">Choose saved customer segment</option></select><textarea id="waCampaignMessage" class="field" maxlength="1000" rows="3" placeholder="Campaign message"></textarea><button class="btn-primary" type="button" id="btnSaveWaCampaign">Save draft</button></div>
+          <div class="table-wrap"><table id="waCampaignTable"><thead><tr><th>Campaign</th><th>Audience</th><th>Message</th><th>Updated</th><th></th></tr></thead><tbody><tr><td colspan="5" style="color:var(--muted)">Loading drafts…</td></tr></tbody></table></div>
         </div>
       </section>
 
@@ -2415,6 +2426,13 @@
       <section id="view-checkout" class="view-panel" style="display:none">
         <h1 class="page-title">Checkout & Payments</h1>
         <p class="page-sub">What shoppers see in the cart. Saved as a draft; the live store changes when you publish.</p>
+        <div class="card" id="razorpayReadinessCard">
+          <div class="card-head"><div><h2>Razorpay launch readiness</h2><p style="margin:4px 0 0;font-size:13px;color:var(--muted)">Check server configuration and make a read-only API credential check. No payment or refund is created.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn-outline btn-sm" id="btnCheckRzpReadiness" type="button">Check configuration</button><button class="btn-primary btn-sm" id="btnCheckRzpConnection" type="button">Verify API credentials</button></div></div>
+          <div id="razorpayReadinessStatus" style="font-size:13px;color:var(--muted);margin:8px 0">Readiness has not been checked.</div>
+          <div id="razorpayReadinessDetails" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px"></div>
+          <div style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px;font-size:12px;line-height:1.8;color:var(--muted)">Before launch, verify account activation and KYC, settlement bank and cycle, your contracted fee schedule, and any open disputes in the <a href="https://dashboard.razorpay.com/" target="_blank" rel="noopener">Razorpay Dashboard</a>. Review <a href="https://razorpay.com/docs/payments/set-up/" target="_blank" rel="noopener">account setup and KYC</a>, <a href="https://razorpay.com/docs/payments/dashboard/account-settings/settlement-details/" target="_blank" rel="noopener">settlement details</a>, <a href="https://razorpay.com/pricing/" target="_blank" rel="noopener">published pricing</a>, and <a href="https://razorpay.com/docs/payments/disputes/" target="_blank" rel="noopener">dispute handling</a>. Your account agreement and dashboard take precedence over public pricing.</div>
+          <div style="margin-top:10px;padding:10px 12px;background:#f8fafc;border-radius:8px;font-size:12px;color:#475569">Test journey: place a low-value test-mode order, verify payment and webhook settlement, confirm order status, stock decrement, invoice creation, and payment-failure retry. A live transaction remains unverified until an authorized merchant completes and reconciles it.</div>
+        </div>
         <div class="card">
           <div style="display:grid;gap:10px;max-width:680px">
             <label class="legal-card" style="justify-content:flex-start;gap:10px;cursor:pointer"><input type="checkbox" id="coShowCoupon"><span><b>Show discount code box</b><br><small style="color:var(--muted)">Shoppers can enter a coupon in the cart.</small></span></label>
@@ -2630,6 +2648,19 @@
       <section id="view-settings" class="view-panel" style="display:none">
         <h1 class="page-title">Store Settings & Legal Policy Pages</h1>
         <p class="page-sub">Statutory Indian eCommerce compliance, WhatsApp order alert setup, and store credentials.</p>
+
+        <div class="card">
+          <div class="card-head"><div><h2>Fulfillment SLA and working schedule</h2><p style="margin:4px 0 0;font-size:13px;color:var(--muted)">Set when paid and confirmed COD orders should be dispatched. At-risk and overdue orders appear in the dashboard action center.</p></div></div>
+          <div class="form-grid" style="align-items:end">
+            <div class="form-group"><label for="fulfillmentSlaHours">Target working hours</label><input id="fulfillmentSlaHours" type="number" min="1" max="168" step="1" value="24"></div>
+            <div class="form-group"><label for="fulfillmentSlaWarning">Warn at (%)</label><input id="fulfillmentSlaWarning" type="number" min="25" max="90" step="1" value="75"></div>
+            <div class="form-group"><label for="fulfillmentTimezone">Store timezone</label><input id="fulfillmentTimezone" value="Asia/Kolkata" placeholder="Asia/Kolkata"></div>
+          </div>
+          <div style="font-size:12px;font-weight:700;margin:6px 0 8px">Working days (09:00–17:00)</div>
+          <div id="fulfillmentWorkingDays" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px"></div>
+          <div class="form-group"><label for="fulfillmentHolidays">Store holidays (one YYYY-MM-DD date per line, up to 100)</label><textarea id="fulfillmentHolidays" rows="3" placeholder="2026-12-25"></textarea></div>
+          <div style="display:flex;align-items:center;gap:10px"><button class="btn-primary btn-sm" type="button" id="btnSaveFulfillmentSettings">Save fulfillment schedule</button><span id="fulfillmentSettingsStatus" style="font-size:13px"></span></div>
+        </div>
 
         <div class="card">
           <div class="card-head">
@@ -2937,6 +2968,7 @@
       if (!currentStoreId) return;
       await Promise.allSettled([
         loadMetrics(),
+        loadActionCenter(),
         loadOrders(),
         loadInvoices(),
         loadCustomers(),
@@ -2950,6 +2982,7 @@
         loadEkartSettings(),
         loadSender(),
         loadOutbox(),
+        loadWaCampaignDrafts(),
         loadInventory()
       ]);
       // Views that load on demand refresh for the newly selected store when they are visible.
@@ -2970,6 +3003,13 @@
         renderRecentOrders(data.recent_orders || []);
       } catch (e) { console.warn('Metrics load error:', e.message); }
     }
+
+    async function loadActionCenter(){const host=document.getElementById('actionCenterItems'),summary=document.getElementById('actionCenterSummary');if(!currentStoreId||!host)return;try{const data=await req('/orders/action-center?store_id='+encodeURIComponent(currentStoreId)),actions=data.actions||[];summary.textContent=data.total?`${data.total} items need attention`:'No urgent store tasks right now';if(!actions.length){host.innerHTML='<div style="padding:12px;border:1px solid var(--border);border-radius:8px;color:var(--muted);font-size:13px">You are all caught up.</div>';return}host.innerHTML=actions.map(action=>{const orders=(action.orders||[]).slice(0,5).map(order=>`<div style="font-size:12px;padding-top:5px;color:var(--muted)">#${escHtml(order.order_number||order.id)} · ${escHtml(order.customer_name||'Customer')} · ${escHtml(order.status)}${order.assigned_staff_name?' · '+escHtml(order.assigned_staff_name):''}</div>`).join('');return `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border:1px solid var(--border);border-left:3px solid ${action.priority==='high'?'#dc2626':action.priority==='medium'?'#d97706':'#64748b'};border-radius:8px;padding:11px 12px"><div style="min-width:0"><strong style="font-size:13px">${escHtml(action.title)} <span class="badge">${Number(action.count)||0}</span></strong><div style="font-size:12px;color:var(--muted);margin-top:3px">${escHtml(action.description||'')}</div>${orders}</div><button type="button" class="btn-outline btn-sm" data-action-view="${escAttr(action.view||'orders')}">Review</button></div>`}).join('');host.querySelectorAll('[data-action-view]').forEach(button=>button.onclick=()=>{const view=button.dataset.actionView==='builder'?'deploy':button.dataset.actionView;switchView(view);if(view==='inventory')loadInventory();if(view==='inbox')loadInbox()})}catch(error){summary.textContent='Could not load store tasks';host.innerHTML=`<div style="color:#b91c1c;font-size:13px">${escHtml(error.message)}</div>`}}
+
+    const fulfillmentWeekdays=[['mon','Monday'],['tue','Tuesday'],['wed','Wednesday'],['thu','Thursday'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']];
+    function renderFulfillmentDays(schedule){const host=document.getElementById('fulfillmentWorkingDays');host.innerHTML=fulfillmentWeekdays.map(([key,label])=>`<label style="display:flex;align-items:center;gap:5px;font-size:12px"><input type="checkbox" data-fulfillment-day="${key}" ${(schedule?.[key]||[]).length?'checked':''}>${label}</label>`).join('')}
+    async function loadFulfillmentSettings(){try{const data=await req('/orders/fulfillment-settings?store_id='+encodeURIComponent(currentStoreId));document.getElementById('fulfillmentSlaHours').value=data.fulfillment_sla_hours||24;document.getElementById('fulfillmentSlaWarning').value=data.fulfillment_sla_warning_percent||75;document.getElementById('fulfillmentTimezone').value=data.fulfillment_timezone||'Asia/Kolkata';renderFulfillmentDays(data.fulfillment_working_hours);document.getElementById('fulfillmentHolidays').value=(data.fulfillment_holidays||[]).join('\n')}catch(error){document.getElementById('fulfillmentSettingsStatus').textContent=error.message;document.getElementById('fulfillmentSettingsStatus').style.color='#b91c1c'}}
+    async function saveFulfillmentSettings(){const status=document.getElementById('fulfillmentSettingsStatus'),working={sun:[],mon:[],tue:[],wed:[],thu:[],fri:[],sat:[]};document.querySelectorAll('[data-fulfillment-day]').forEach(input=>{if(input.checked)working[input.dataset.fulfillmentDay]=[[9,17]]});const holidays=[...new Set(document.getElementById('fulfillmentHolidays').value.split(/\r?\n/).map(date=>date.trim()).filter(Boolean))];try{const data=await req('/orders/fulfillment-settings?store_id='+encodeURIComponent(currentStoreId),{method:'PUT',body:JSON.stringify({fulfillment_sla_hours:Number(document.getElementById('fulfillmentSlaHours').value),fulfillment_sla_warning_percent:Number(document.getElementById('fulfillmentSlaWarning').value),fulfillment_timezone:document.getElementById('fulfillmentTimezone').value.trim(),fulfillment_working_hours:working,fulfillment_holidays:holidays})});status.textContent=data.message||'Fulfillment schedule saved';status.style.color='#15803d';loadActionCenter()}catch(error){status.textContent=error.message;status.style.color='#b91c1c'}}
 
     function renderRecentOrders(orders) {
       const tbody = document.querySelector('#recentOrdersTable tbody');
@@ -3245,13 +3285,17 @@
       window.open(getInvoiceUrl(invId, 'download'), '_blank', 'noopener');
     }
 
+    let activeCustomerSegment='',savedCustomerSegments=[];
+    async function loadCustomerSegments(){try{const data=await req('/customers/segments?store_id='+encodeURIComponent(currentStoreId)),select=document.getElementById('customerSegmentSelect');savedCustomerSegments=data.segments||[];select.innerHTML='<option value="">All customers</option>'+savedCustomerSegments.map(segment=>'<option value="'+Number(segment.id)+'">'+escHtml(segment.name)+'</option>').join('');select.value=activeCustomerSegment}catch(error){console.warn('Segments unavailable:',error.message)}}
+    async function saveCustomerSegment(){const tagsText=prompt('Tags to include (comma separated)');if(tagsText===null)return;const tags=[...new Set(tagsText.split(',').map(tag=>tag.trim()).filter(Boolean))];if(!tags.length)return alert('Enter at least one existing customer tag.');const name=prompt('Name this customer segment');if(!name)return;try{const result=await req('/customers/segments?store_id='+encodeURIComponent(currentStoreId),{method:'POST',body:JSON.stringify({name,tags,match_mode:'any'})});await loadCustomerSegments();activeCustomerSegment=String(result.segment.id);document.getElementById('customerSegmentSelect').value=activeCustomerSegment;loadCustomers()}catch(error){alert(error.message)}}
     async function loadCustomers() {
       try {
-        const data = await req('/customers?store_id=' + currentStoreId);
+        await loadCustomerSegments();
+        const data = await req('/customers?store_id=' + currentStoreId+(activeCustomerSegment?'&segment_id='+encodeURIComponent(activeCustomerSegment):''));
         const tbody = document.querySelector('#customersTable tbody');
         const custs = data.customers || [];
         if (!custs.length) {
-          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted)">No customer records yet.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted)">No customers in this segment.</td></tr>';
           return;
         }
         tbody.innerHTML = custs.map(c => `
@@ -3261,6 +3305,7 @@
             <td>${c.order_count}</td>
             <td><strong>${money(c.total_spent)}</strong></td>
             <td>${c.last_order ? new Date(c.last_order).toLocaleDateString() : '—'}</td>
+            <td><span>${(c.tags||[]).map(escHtml).join(', ')||'—'}</span>${c.note?`<div title="${escAttr(c.note)}" style="font-size:12px;color:var(--muted);margin-top:4px">${escHtml(c.note.length>72?c.note.slice(0,72)+'…':c.note)}</div>`:''} <button class="btn-outline btn-sm" type="button" data-edit-profile="${escAttr(c.customer_key)}" data-addresses="${escAttr(JSON.stringify(c.address_book||[]))}" data-tags="${escAttr(JSON.stringify(c.tags||[]))}" data-note="${escAttr(c.note||'')}">Edit profile</button> <button class="btn-outline btn-sm" type="button" data-edit-addresses="${escAttr(c.customer_key)}" data-addresses="${escAttr(JSON.stringify(c.address_book||[]))}" data-tags="${escAttr(JSON.stringify(c.tags||[]))}" data-note="${escAttr(c.note||'')}">Addresses (${(c.address_book||[]).length})</button></td>
           </tr>
         `).join('');
       } catch (e) { console.warn('Customers error:', e.message); }
@@ -3794,6 +3839,9 @@
       document.getElementById('btnSaveCheckout').disabled = document.getElementById('btnPublishCheckout').disabled = !ok;
       return ok;
     }
+    function renderRazorpayReadiness(data){const items=[['Configured mode',String(data.mode||'unknown').toUpperCase()],['Key ID',data.key_id_configured?'Present':'Missing'],['Key secret',data.key_secret_configured?'Present':'Missing'],['Webhook secret',data.webhook_secret_configured?'Present':'Missing'],['Key mode matches server mode',data.key_mode_matches?'Yes':'No'],['Online checkout enabled',data.razorpay_checkout_enabled?'Yes':'No'],['Store URL',data.store_domain||'Not configured'],['Razorpay website approval','Confirm in Dashboard'],['KYC / activation','Confirm in Dashboard'],['Settlements / bank','Confirm in Dashboard'],['Fees / agreement','Confirm in Dashboard'],['Disputes','Confirm in Dashboard'],['Live order test',data.real_payment_test==='not_run'?'Not run':'Review required']];document.getElementById('razorpayReadinessDetails').innerHTML=items.map(([label,value])=>`<div style="border:1px solid var(--border);border-radius:8px;padding:9px 10px"><div style="font-size:11px;color:var(--muted)">${escHtml(label)}</div><strong style="font-size:13px">${escHtml(value)}</strong></div>`).join('');const ready=data.key_id_configured&&data.key_secret_configured&&data.webhook_secret_configured&&data.key_mode_matches&&data.razorpay_checkout_enabled;const status=document.getElementById('razorpayReadinessStatus');status.textContent=ready?'Configuration checks passed. Website approval, KYC, settlements, fees, disputes, and real payment are not confirmed by these checks.':'Configuration needs attention. Fix missing or mismatched items before enabling online payments.';status.style.color=ready?'#15803d':'#b91c1c'}
+    async function checkRazorpayReadiness(){const status=document.getElementById('razorpayReadinessStatus');status.textContent='Checking server configuration…';try{renderRazorpayReadiness(await req('/payments/readiness?store_id='+encodeURIComponent(currentStoreId)))}catch(error){status.textContent=error.message;status.style.color='#b91c1c'}}
+    async function checkRazorpayConnection(){const status=document.getElementById('razorpayReadinessStatus'),button=document.getElementById('btnCheckRzpConnection');button.disabled=true;status.textContent='Making a read-only API check…';try{const result=await req('/payments/readiness/connection-check?store_id='+encodeURIComponent(currentStoreId),{method:'POST',body:'{}'});status.textContent=`Razorpay API credentials verified in ${String(result.mode).toUpperCase()} mode at ${new Date(result.checked_at).toLocaleString()}. No payment was created.`;status.style.color='#15803d'}catch(error){status.textContent=error.message;status.style.color='#b91c1c'}finally{button.disabled=false}}
     // Checkout button (theme_config.checkout.pay_button). Empty fields keep the storefront theme's look.
     function readPayButton() {
       const num = id => { const v = document.getElementById(id).value.trim(); return v === '' ? null : Number(v); };
@@ -4075,6 +4123,10 @@
       } catch (e) { tbody.innerHTML = `<tr><td colspan="6" style="color:#b91c1c">${escHtml(e.message)}</td></tr>`; }
     }
 
+    async function loadWaCampaignDrafts(){const tbody=document.querySelector('#waCampaignTable tbody');try{const [campaignData,segmentData]=await Promise.all([req('/whatsapp/campaigns?store_id='+encodeURIComponent(currentStoreId)),req('/customers/segments?store_id='+encodeURIComponent(currentStoreId))]);const select=document.getElementById('waCampaignSegment');select.innerHTML='<option value="">Choose saved customer segment</option>'+(segmentData.segments||[]).map(s=>'<option value="'+Number(s.id)+'">'+escHtml(s.name)+'</option>').join('');const campaigns=campaignData.campaigns||[];if(!campaigns.length){tbody.innerHTML='<tr><td colspan="5" style="color:var(--muted)">No campaign drafts saved.</td></tr>';return}tbody.innerHTML=campaigns.map(c=>'<tr><td>'+escHtml(c.name)+'</td><td>'+escHtml(c.segment_name)+'</td><td style="max-width:380px;white-space:pre-wrap">'+escHtml(c.message)+'</td><td>'+escHtml(new Date(c.updated_at).toLocaleString())+'</td><td><button class="btn-outline btn-sm" type="button" data-delete-wa-campaign="'+Number(c.id)+'">Delete</button></td></tr>').join('');tbody.querySelectorAll('[data-delete-wa-campaign]').forEach(button=>button.onclick=async()=>{try{await req('/whatsapp/campaigns/'+button.dataset.deleteWaCampaign+'?store_id='+encodeURIComponent(currentStoreId),{method:'DELETE'});loadWaCampaignDrafts()}catch(error){alert(error.message)}})}catch(error){tbody.innerHTML='<tr><td colspan="5" style="color:#b91c1c">'+escHtml(error.message)+'</td></tr>'}}
+
+    async function saveWaCampaignDraft(){const name=document.getElementById('waCampaignName').value.trim(),segment_id=Number(document.getElementById('waCampaignSegment').value),message=document.getElementById('waCampaignMessage').value.trim();try{await req('/whatsapp/campaigns?store_id='+encodeURIComponent(currentStoreId),{method:'POST',body:JSON.stringify({name,segment_id,message})});document.getElementById('waCampaignName').value='';document.getElementById('waCampaignMessage').value='';loadWaCampaignDrafts()}catch(error){alert(error.message)}}
+
     // ── Inventory ──
     let inventoryData = null;
     async function loadInventory() {
@@ -4209,6 +4261,8 @@
       if (viewName === 'ekart-settings') loadEkartSettings();
       if (target && target.classList.contains('cms-view')) loadCmsFrame(target);
       if (viewName === 'deploy') loadDeploy();
+      if (viewName === 'settings') loadFulfillmentSettings();
+      if (viewName === 'checkout') checkRazorpayReadiness();
     }
 
     // Event listeners
@@ -4228,6 +4282,7 @@
 
     document.getElementById('btnRefresh').onclick = loadDashboard;
     document.getElementById('btnScaffoldPages').onclick = scaffoldPages;
+    document.getElementById('btnSaveFulfillmentSettings').onclick = saveFulfillmentSettings;
     document.getElementById('btnScaffoldPagesHeader').onclick = scaffoldPages;
     document.getElementById('btnTestWhatsapp').onclick = testWhatsappAlert;
     document.getElementById('btnSearchOrders').onclick = loadOrders;
@@ -4238,6 +4293,7 @@
     document.getElementById('btnTestSender').onclick = testSender;
     document.getElementById('outboxFilter').onchange = loadOutbox;
     document.getElementById('btnReloadOutbox').onclick = loadOutbox;
+    document.getElementById('btnSaveWaCampaign').onclick = saveWaCampaignDraft;
     document.getElementById('btnSaveInvSettings').onclick = saveInventorySettings;
     document.getElementById('invLowOnly').onchange = renderInventory;
     const btnR = document.getElementById('btnResetWa'); if (btnR) btnR.onclick = () => { if (!waDefaults) return; document.getElementById('waCareTpl').value = waDefaults.care_template; document.getElementById('waCustomerTpl').value = waDefaults.customer_template; document.getElementById('waLowTpl').value = waDefaults.low_stock_template || ''; document.getElementById('waShippedTpl').value = waDefaults.shipped_template || ''; document.getElementById('waDeliveredTpl').value = waDefaults.delivered_template || ''; waRenderPreview(); };
@@ -4250,6 +4306,8 @@
     document.getElementById('btnSaveEkart').onclick = saveEkartSettings;
     document.getElementById('ekEnabled').onchange = ekartShowFields;
     document.getElementById('btnPublishCheckout').onclick = () => saveCheckout(true);
+    document.getElementById('btnCheckRzpReadiness').onclick = checkRazorpayReadiness;
+    document.getElementById('btnCheckRzpConnection').onclick = checkRazorpayConnection;
     document.getElementById('depDlTarget').onchange = e => { try { localStorage.setItem('zk_dl_target', e.target.value); } catch (_) {} };
     document.getElementById('orderStatusFilter').onchange = loadOrders;
     document.getElementById('orderSearchInput').onkeydown = e => { if (e.key === 'Enter') loadOrders(); };
@@ -4304,9 +4362,12 @@
       } catch (err) { notify(err.message, true); }
     };
 
+    document.getElementById('btnSaveCustomerSegment').onclick=saveCustomerSegment;
+    document.getElementById('customerSegmentSelect').onchange=event=>{activeCustomerSegment=event.target.value;loadCustomers()};
+    document.querySelector('#customersTable tbody').addEventListener('click',event=>{const addressButton=event.target.closest('[data-edit-addresses]'),profileButton=event.target.closest('[data-edit-profile]'),button=addressButton||profileButton;if(!button)return;let tags,note,address_book;try{tags=JSON.parse(button.dataset.tags||'[]');address_book=JSON.parse(button.dataset.addresses||'[]')}catch(_){tags=[];address_book=[]}note=button.dataset.note||'';if(addressButton){const current=address_book.map(a=>[a.label,a.recipient,a.phone,a.line1,a.line2,a.city,a.state,a.postal_code,a.country].join('|')).join('\n');const answer=prompt('One address per line: Label|Recipient|Phone|Address line 1|Address line 2|City|State|PIN|Country (up to 5)',current);if(answer===null)return;address_book=answer.split(/\r?\n/).map(line=>{const [label,recipient,phone,line1,line2,city,state,postal_code,country]=line.split('|').map(value=>value.trim());return {label,recipient,phone,line1,line2,city,state,postal_code,country:country||'India'}}).filter(a=>a.line1).slice(0,5)}else{const answer=prompt('Customer support note (up to 1,000 characters)',note);if(answer===null)return;note=answer;const tagAnswer=prompt('Customer tags (comma separated)',tags.join(', '));if(tagAnswer===null)return;tags=tagAnswer.split(',').map(tag=>tag.trim()).filter(Boolean)}req('/customers/'+encodeURIComponent(button.dataset.editProfile||button.dataset.editAddresses)+'/profile?store_id='+encodeURIComponent(currentStoreId),{method:'PUT',body:JSON.stringify({tags,note,address_book})}).then(loadCustomers).catch(error=>alert(error.message));});
     document.getElementById('btnExportCustomers').onclick = async () => {
       try {
-        const blob = await req('/customers/export.csv?store_id=' + currentStoreId, { download: true });
+        const blob = await req('/customers/export.csv?store_id=' + currentStoreId+(activeCustomerSegment?'&segment_id='+encodeURIComponent(activeCustomerSegment):''), { download: true });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;

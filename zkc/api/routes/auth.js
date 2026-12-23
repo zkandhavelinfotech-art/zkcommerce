@@ -1,6 +1,7 @@
 const router   = require('express').Router();
 const bcrypt   = require('bcryptjs');
 const jwt      = require('jsonwebtoken');
+const crypto   = require('crypto');
 const pool     = require('../db');
 const auth     = require('../middleware/auth');
 
@@ -8,6 +9,46 @@ const sign = (user) => jwt.sign(
   { id: user.id, email: user.email, role: user.role, store_id: user.store_id },
   process.env.JWT_SECRET, { expiresIn: '30d' }
 );
+
+const signStaff = (staff) => jwt.sign(
+  { id: staff.id, email: staff.email, role: staff.role, store_id: staff.store_id, kind: 'staff' },
+  process.env.JWT_SECRET, { expiresIn: '12h' }
+);
+
+router.post('/staff/login', async (req, res) => {
+  try {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const password = String(req.body.password || '');
+    if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
+    const { rows } = await pool.query('SELECT * FROM store_staff WHERE email=$1 AND active=true AND password_hash IS NOT NULL', [email]);
+    let staff = null;
+    for (const candidate of rows) if (await bcrypt.compare(password, candidate.password_hash)) { staff = candidate; break; }
+    if (!staff) return res.status(401).json({ error: 'Invalid staff credentials or inactive account' });
+    await pool.query('UPDATE store_staff SET last_login=NOW() WHERE id=$1', [staff.id]);
+    res.json({ token: signStaff(staff), user: { id: staff.id, name: staff.name, email: staff.email, role: staff.role, store_id: staff.store_id, kind: 'staff' } });
+  } catch (e) { res.status(500).json({ error: 'Unable to sign in' }); }
+});
+
+router.post('/staff/accept', async (req, res) => {
+  try {
+    const token = String(req.body.token || '');
+    const password = String(req.body.password || '');
+    if (token.length < 32 || password.length < 12) return res.status(400).json({ error: 'Use a valid invitation and a password with at least 12 characters' });
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const { rows } = await pool.query('SELECT id FROM store_staff WHERE invite_token_hash=$1 AND active=true', [tokenHash]);
+    if (!rows.length) return res.status(400).json({ error: 'Invitation is invalid, expired, or cancelled' });
+    const staffId = rows[0].id;
+    const passwordHash = await bcrypt.hash(password, 12);
+    const { rows: accepted } = await pool.query(
+      `UPDATE store_staff SET password_hash=$2,invite_token_hash=NULL,invite_expires_at=NULL,updated_at=NOW()
+       WHERE id=$1 AND invite_token_hash=$3 AND invite_expires_at>NOW() AND active=true
+       RETURNING id,store_id,name,email,role`, [staffId, passwordHash, tokenHash]
+    );
+    if (!accepted.length) return res.status(400).json({ error: 'Invitation is invalid, expired, or already used' });
+    const staff = accepted[0];
+    res.json({ token: signStaff(staff), user: { id: staff.id, name: staff.name, email: staff.email, role: staff.role, store_id: staff.store_id, kind: 'staff' } });
+  } catch (e) { res.status(500).json({ error: 'Unable to accept invitation' }); }
+});
 
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
@@ -48,6 +89,11 @@ router.post('/login', async (req, res) => {
 // GET /api/auth/me
 router.get('/me', auth, async (req, res) => {
   try {
+    if (req.user.kind === 'staff') {
+      const { rows } = await pool.query('SELECT id,name,email,role,store_id,last_login FROM store_staff WHERE id=$1 AND active=true', [req.user.id]);
+      if (!rows.length) return res.status(404).json({ error: 'User not found' });
+      return res.json({ user: { ...rows[0], kind: 'staff' } });
+    }
     const { rows } = await pool.query(
       'SELECT id,name,email,role,store_id,phone,created_at FROM merchants WHERE id=$1',
       [req.user.id]

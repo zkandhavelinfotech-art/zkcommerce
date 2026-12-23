@@ -280,10 +280,18 @@ body{background:var(--zk-chalk);overflow-x:hidden}
         <div class="zk-page-sub">Manage and edit your product catalogue, herbal ingredients, and customer instructions</div>
       </div>
       <div style="display:flex;gap:10px">
-        <button class="btn btn-secondary btn-sm" onclick="toast.info('CSV export started')">↓ Export CSV</button>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="downloadProductCsv(true)">↓ CSV template</button>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="downloadProductCsv(false)">↓ Export CSV</button>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="document.getElementById('productCsvFile').click()">↑ Import CSV</button>
+        <input id="productCsvFile" type="file" accept=".csv,text/csv" hidden onchange="importProductCsv(this)">
         <a href="products-add.html" class="btn btn-primary btn-sm">+ Add product</a>
       </div>
     </div>
+
+    <section id="catalog-quality-card" class="card" style="margin:0 0 18px;padding:16px;display:none" aria-live="polite">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><h3 style="margin:0;font-size:15px">Listing quality</h3><p id="catalog-quality-summary" style="margin:5px 0 0;font-size:12px;color:var(--zk-dim)"></p></div><button class="btn btn-secondary btn-sm" type="button" onclick="loadCatalogQuality()">Refresh check</button></div>
+      <div id="catalog-quality-list" style="display:flex;flex-direction:column;gap:7px;margin-top:12px"></div>
+    </section>
 
     <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap">
       <input type="search" class="field" placeholder="🔍 Search products…" style="max-width:280px" oninput="filterProducts(this.value)">
@@ -303,10 +311,21 @@ body{background:var(--zk-chalk);overflow-x:hidden}
       </select>
     </div>
 
+    <div id="bulk-product-actions" class="card" style="display:none;margin:0 0 12px;padding:12px;align-items:center;gap:8px;flex-wrap:wrap">
+      <strong id="bulk-product-count" style="font-size:12px">0 selected</strong>
+      <select id="bulk-product-status" class="field" style="width:auto"><option value="">Keep status</option><option value="true">Set active</option><option value="false">Set inactive</option></select>
+      <select id="bulk-product-category" class="field" style="width:auto"><option value="">Keep category</option></select>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--zk-dim)" title="Applies the same percentage to each selected product and its variants">Price change % <input id="bulk-product-price-percent" class="field" type="number" min="-90" max="500" step="0.01" placeholder="e.g. 5 or -10" style="width:120px"></label>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--zk-dim)" title="Adds or removes this many units from each selected product stock row, or from every variant stock row">Stock change per stock row <input id="bulk-product-stock-delta" class="field" type="number" step="1" placeholder="e.g. 10 or -2" style="width:120px"></label>
+      <button class="btn btn-primary btn-sm" type="button" onclick="applyBulkProductUpdate()">Apply changes</button>
+      <button class="btn btn-secondary btn-sm" type="button" onclick="clearProductSelection()">Clear selection</button>
+    </div>
+
     <div class="zk-table-wrap">
       <table class="zk-table" id="products-table">
         <thead>
           <tr>
+            <th><input type="checkbox" id="selectAllProducts" aria-label="Select visible products"></th>
             <th>Product</th>
             <th>SKU &amp; HSN</th>
             <th>Price (Incl. GST)</th>
@@ -375,11 +394,12 @@ body{background:var(--zk-chalk);overflow-x:hidden}
           <input type="text" class="field" id="modal-pname" placeholder="e.g. Smeram Siddha Ortho Pain Relief Thailam" style="font-weight:700;font-size:14px">
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:14px">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">
           <div class="field-group">
             <label class="field-label">SKU</label>
             <input type="text" class="field" id="modal-psku" placeholder="e.g. SM-PO-100" style="font-family:monospace;font-weight:600">
           </div>
+          <div class="field-group"><label class="field-label">Barcode / GTIN (optional)</label><input type="text" class="field" id="modal-pbarcode" inputmode="numeric" maxlength="14" placeholder="8, 12, 13 or 14 digits"></div>
           <div class="field-group">
             <label class="field-label">Category</label>
             <select class="field" id="modal-pcat">
@@ -678,6 +698,7 @@ body{background:var(--zk-chalk);overflow-x:hidden}
 <script src="../assets/js/app.js"></script>
 <script>
 var API_BASE = ZK.api;
+var SELECTED_PRODUCT_IDS = new Set();
 
 // Comprehensive Products Catalog (Including Smeram Naturals Hair Oil)
 var PRODUCTS_LIST = [
@@ -824,7 +845,7 @@ function renderProductsTable(products) {
   if (!tbody) return;
 
   if (!products || !products.length) {
-    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--zk-muted)">No products found. <a href="products-add.html" style="color:var(--zk-fire);font-weight:700">+ Add your first product</a></td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:40px;color:var(--zk-muted)">No products found. <a href="products-add.html" style="color:var(--zk-fire);font-weight:700">+ Add your first product</a></td></tr>';
     return;
   }
 
@@ -843,6 +864,7 @@ function renderProductsTable(products) {
     var stockQty = (p.quantity !== undefined && p.quantity !== null) ? p.quantity : (p.stock !== undefined ? p.stock : 100);
 
     return '<tr id="row-prod-' + p.id + '">'
+      + '<td><input type="checkbox" data-product-select="' + p.id + '" aria-label="Select product" ' + (SELECTED_PRODUCT_IDS.has(String(p.id))?'checked':'') + '></td>'
       + '<td>'
       +   '<div style="display:flex;align-items:center;gap:12px">'
       +     '<div style="width:42px;height:42px;border-radius:9px;background:' + (rate === 5 ? '#DCFCE7' : '#FEF3C7') + ';display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">'
@@ -862,6 +884,7 @@ function renderProductsTable(products) {
       + '<td>'
       +   '<div style="font-size:12px;font-family:monospace;font-weight:700;color:var(--zk-text)">' + (p.sku || ('SM-0' + p.id)) + '</div>'
       +   '<div style="font-size:11px;color:var(--zk-muted);font-weight:600">HSN: ' + hsn + '</div>'
+      +   (p.barcode ? '<div style="font-size:10px;color:var(--zk-dim);font-family:monospace">GTIN: ' + p.barcode + '</div>' : '')
       + '</td>'
       + '<td>'
       +   '<div style="font-weight:800;font-size:14px;color:var(--zk-text)">' + fmt.inr(gross) + '</div>'
@@ -889,11 +912,114 @@ function renderProductsTable(products) {
       + '</tr>';
   }).join('');
 
+  tbody.querySelectorAll('[data-product-select]').forEach(function(box){box.onchange=function(){if(box.checked)SELECTED_PRODUCT_IDS.add(String(box.dataset.productSelect));else SELECTED_PRODUCT_IDS.delete(String(box.dataset.productSelect));updateBulkProductControls()}});
+  updateBulkProductControls();
+
   var totEl = document.getElementById('products-total-label');
   if (totEl) totEl.textContent = 'Showing ' + products.length + ' Smeram products';
 }
 
 
+function updateBulkProductControls(){
+  var bar=document.getElementById('bulk-product-actions'),count=document.getElementById('bulk-product-count'),category=document.getElementById('bulk-product-category');
+  if(!bar||!count||!category)return;
+  bar.style.display=SELECTED_PRODUCT_IDS.size?'flex':'none';count.textContent=SELECTED_PRODUCT_IDS.size+' product(s) selected';
+  var current=category.value;category.innerHTML='<option value="">Keep category</option><option value="__uncategorize">Remove category</option>';
+  var seen=new Set();PRODUCTS_LIST.forEach(function(p){if(p.category_id&&p.category_name&&!seen.has(String(p.category_id))){seen.add(String(p.category_id));var option=document.createElement('option');option.value=String(p.category_id);option.textContent='Set category: '+p.category_name;category.appendChild(option)}});
+  if(Array.from(category.options).some(function(option){return option.value===current}))category.value=current;
+  var selectAll=document.getElementById('selectAllProducts'),visible=Array.from(document.querySelectorAll('#products-body [data-product-select]'));
+  if(selectAll){selectAll.checked=visible.length>0&&visible.every(function(box){return box.checked});selectAll.indeterminate=visible.some(function(box){return box.checked})&&!selectAll.checked;}
+}
+function clearProductSelection(){SELECTED_PRODUCT_IDS.clear();document.querySelectorAll('#products-body [data-product-select]').forEach(function(box){box.checked=false});updateBulkProductControls()}
+document.getElementById('selectAllProducts').onchange=function(){document.querySelectorAll('#products-body [data-product-select]').forEach(function(box){box.checked=document.getElementById('selectAllProducts').checked;if(box.checked)SELECTED_PRODUCT_IDS.add(String(box.dataset.productSelect));else SELECTED_PRODUCT_IDS.delete(String(box.dataset.productSelect))});updateBulkProductControls()};
+async function applyBulkProductUpdate(){
+  var status=document.getElementById('bulk-product-status').value,category=document.getElementById('bulk-product-category').value,priceField=document.getElementById('bulk-product-price-percent'),priceText=priceField.value.trim(),stockField=document.getElementById('bulk-product-stock-delta'),stockText=stockField.value.trim();
+  if(!SELECTED_PRODUCT_IDS.size||(!status&&!category&&!priceText&&!stockText)){alert('Select products and choose at least one change.');return}
+  var body={product_ids:Array.from(SELECTED_PRODUCT_IDS)},storeId=new URLSearchParams(window.location.search).get('store_id')||localStorage.getItem('zk_store_id')||'';
+  if(status)body.active=status==='true';if(category)body.category_id=category==='__uncategorize'?null:Number(category);if(priceText)body.price_adjust_percent=Number(priceText);if(stockText)body.quantity_delta=Number(stockText);if(storeId)body.store_id=Number(storeId);
+  var response=await fetch(API_BASE+'/products/bulk-update',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth.token},body:JSON.stringify(body)}),data=await response.json().catch(function(){return{}});
+  if(!response.ok){alert(data.error||'Bulk update failed');return}
+  clearProductSelection();document.getElementById('bulk-product-status').value='';document.getElementById('bulk-product-category').value='';priceField.value='';stockField.value='';await loadProductsFromAPI();alert(data.message||'Products updated');
+}
+function csvCell(value) {
+  var text = String(value == null ? '' : value);
+  if (/^[=+@\-\t\r]/.test(text)) text = "'" + text;
+  return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
+function downloadProductCsv(templateOnly) {
+  var headers = ['name','sku','barcode','price','compare_price','quantity','category','product_size','description','images'];
+  var rows = templateOnly ? [headers, ['Example product','SKU-001','','499','599','25','','100 ml','Product description','https://example.com/product.jpg']] : [headers].concat(PRODUCTS_LIST.map(function(p) {
+    var images = p.images;
+    if (typeof images === 'string') { try { images = JSON.parse(images); } catch (_) { images = [images]; } }
+    return [p.name,p.sku,p.barcode,p.price,p.compare_price,p.quantity,p.category_name,p.product_size,p.description,Array.isArray(images) ? images.join('|') : ''];
+  }));
+  var csv = rows.map(function(row) { return row.map(csvCell).join(','); }).join('\r\n');
+  var link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+  link.download = templateOnly ? 'zkcommerce-products-template.csv' : 'zkcommerce-products.csv';
+  link.click();
+  setTimeout(function() { URL.revokeObjectURL(link.href); }, 1000);
+}
+function parseProductCsv(text) {
+  var rows = [], row = [], value = '', quoted = false;
+  text = String(text || '').replace(/^\uFEFF/, '');
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { value += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else value += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(value); value = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(value); value = '';
+      if (row.some(function(cell) { return cell.trim() !== ''; })) rows.push(row);
+      row = [];
+    } else value += ch;
+  }
+  if (quoted) throw new Error('CSV has an unclosed quoted field. Check the file and try again.');
+  if (value !== '' || row.length) { row.push(value); if (row.some(function(cell) { return cell.trim() !== ''; })) rows.push(row); }
+  if (rows.length < 2) throw new Error('CSV must include a header and at least one product row.');
+  var headers = rows.shift().map(function(h) { return h.trim().toLowerCase().replace(/[\s-]+/g, '_'); });
+  if (headers.indexOf('name') < 0 || headers.indexOf('price') < 0) throw new Error('CSV must have name and price columns. Download the CSV template for the supported columns.');
+  return rows.map(function(cells, index) {
+    var item = { row_number: index + 2 };
+    headers.forEach(function(header, i) { item[header] = (cells[i] || '').trim(); });
+    return item;
+  });
+}
+async function importProductCsv(input) {
+  var file = input.files && input.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 2 * 1024 * 1024) throw new Error('CSV file must be 2 MB or smaller.');
+    var products = parseProductCsv(await file.text());
+    if (products.length > 250) throw new Error('Import up to 250 products per file.');
+    if (!confirm('Import ' + products.length + ' products? Existing products will not be changed.')) return;
+    var storeId = new URLSearchParams(location.search).get('store_id') || localStorage.getItem('zk_store_id') || '';
+    var response = await fetch(API_BASE + '/products/import' + (storeId ? '?store_id=' + encodeURIComponent(storeId) : ''), {
+      method: 'POST', headers: { 'Authorization': 'Bearer ' + auth.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ store_id: storeId ? Number(storeId) : undefined, products: products })
+    });
+    var result = await response.json().catch(function() { return {}; });
+    if (!response.ok) {
+      var details = (result.row_errors || []).map(function(issue) { return 'Row ' + issue.row + ': ' + issue.issues.join('; '); }).join('\n');
+      throw new Error((result.error || 'CSV import failed') + (details ? '\n' + details : ''));
+    }
+    PRODUCTS_LIST = await fetchProductList();
+    renderProductsTable(PRODUCTS_LIST);
+    toast.success('Imported ' + result.imported + ' products.');
+  } catch (error) { alert(error.message || 'CSV import failed'); }
+  finally { input.value = ''; }
+}
+async function fetchProductList() {
+  var storeId = new URLSearchParams(location.search).get('store_id') || localStorage.getItem('zk_store_id') || '';
+  var response = await fetch(API_BASE + '/products?page=1&limit=250' + (storeId ? '&store_id=' + encodeURIComponent(storeId) : ''), { headers: { 'Authorization': 'Bearer ' + auth.token } });
+  if (!response.ok) throw new Error('Products imported, but the catalog refresh failed. Reload this page to see them.');
+  var data = await response.json();
+  return data.products || [];
+}
 // Live calculation of inclusive GST inside modal
 function updateModalGstBreakdown() {
   var pInput = document.getElementById('modal-pprice');
@@ -1152,6 +1278,7 @@ function openEditModal(prodId) {
     // Section 1: Basic info
     setVal('modal-pname', p.name || '');
     setVal('modal-psku', p.sku || ('SM-0' + p.id));
+    setVal('modal-pbarcode', p.barcode || '');
     setVal('modal-pcat', p.category_name || 'Joint Care & Pain Relief');
     setVal('modal-pbrand', p.brand || 'Smeram Naturals');
     setVal('modal-psize', p.product_size || p.size || '');
@@ -1261,6 +1388,7 @@ async function saveProductFromModal() {
 
   var name  = document.getElementById('modal-pname').value.trim();
   var sku   = document.getElementById('modal-psku').value.trim();
+  var barcode = document.getElementById('modal-pbarcode').value.trim();
   var cat   = document.getElementById('modal-pcat').value;
   var brand = document.getElementById('modal-pbrand').value.trim();
   var size  = document.getElementById('modal-psize').value.trim();
@@ -1311,6 +1439,7 @@ async function saveProductFromModal() {
   var payload = {
     name: name,
     sku: sku,
+    barcode: barcode || null,
     category_name: cat,
     brand: brand,
     product_size: size,
@@ -1414,7 +1543,7 @@ async function loadProductsFromAPI() {
   if (!token || token.startsWith('demo_token')) return;
 
   var currentStoreId = new URLSearchParams(window.location.search).get('store_id') || localStorage.getItem('zk_store_id') || '';
-  var qUrl = API_BASE + '/products?page=1&limit=50' + (currentStoreId ? '&store_id=' + encodeURIComponent(currentStoreId) : '');
+  var qUrl = API_BASE + '/products?page=1&limit=250' + (currentStoreId ? '&store_id=' + encodeURIComponent(currentStoreId) : '');
   try {
     var r = await fetch(qUrl, {
       headers: { 'Authorization': 'Bearer ' + token }
@@ -1431,14 +1560,31 @@ async function loadProductsFromAPI() {
 
     if (r && r.ok) {
       var d = await r.json();
-      if (d.products && d.products.length) {
-        PRODUCTS_LIST = d.products;
-        renderProductsTable(PRODUCTS_LIST);
-      }
+      SELECTED_PRODUCT_IDS.clear();
+      PRODUCTS_LIST = d.products || [];
+      renderProductsTable(PRODUCTS_LIST);
+      await loadCatalogQuality();
     }
   } catch(e) {
     console.warn('API products load error:', e);
   }
+}
+
+async function loadCatalogQuality() {
+  var card=document.getElementById('catalog-quality-card'), summary=document.getElementById('catalog-quality-summary'), host=document.getElementById('catalog-quality-list');
+  if(!card||!auth.token||auth.token.startsWith('demo_token'))return;
+  var storeId=new URLSearchParams(window.location.search).get('store_id')||localStorage.getItem('zk_store_id')||'';
+  try {
+    var response=await fetch(API_BASE+'/products/quality'+(storeId?'?store_id='+encodeURIComponent(storeId):''),{headers:{Authorization:'Bearer '+auth.token}}),data=await response.json();
+    if(!response.ok)throw new Error(data.error||'Unable to check listings');
+    card.style.display='block';host.replaceChildren();
+    summary.textContent=data.issue_count+' of '+data.audited_count+' listings need attention'+(data.duplicate_sku_groups?' · '+data.duplicate_sku_groups+' duplicate SKU group(s)':'')+(data.duplicate_barcode_groups?' · '+data.duplicate_barcode_groups+' duplicate barcode group(s)':'')+'. Checks cover images, description, category, SKU, selling and compare-at prices, variant options and prices, and stock quantities.';
+    if(!data.issue_count&&!data.duplicate_sku_groups&&!data.duplicate_barcode_groups){var clear=document.createElement('div');clear.textContent='Your catalog passed these listing checks.';clear.style.cssText='padding:10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:7px;color:#166534;font-size:12px';host.appendChild(clear);return;}
+    (data.products||[]).slice(0,8).forEach(function(product){var row=document.createElement('div');row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:7px;font-size:12px';var label=document.createElement('div');var name=document.createElement('strong');name.textContent=product.name;label.appendChild(name);var issues=document.createElement('div');issues.style.cssText='color:#9a3412;margin-top:3px';issues.textContent=(product.issues||[]).join(' · ');label.appendChild(issues);var link=document.createElement('a');link.className='btn btn-secondary btn-sm';link.href='products-add.html?id='+encodeURIComponent(product.id)+(storeId?'&store_id='+encodeURIComponent(storeId):'');link.textContent='Fix listing';row.append(label,link);host.appendChild(row)});
+    if(data.issue_count>8){var more=document.createElement('div');more.textContent='Showing 8 of '+data.issue_count+' products with listing issues.';more.style.cssText='font-size:11px;color:var(--zk-muted)';host.appendChild(more)}
+    if(data.duplicate_sku_groups){var duplicate=document.createElement('div');duplicate.textContent=data.duplicate_sku_extra_rows+' extra product rows share a SKU. Edit affected products to make each SKU unique.';duplicate.style.cssText='font-size:12px;color:#9a3412;padding:8px';host.appendChild(duplicate)}
+    if(data.duplicate_barcode_groups){var duplicateBarcode=document.createElement('div');duplicateBarcode.textContent=data.duplicate_barcode_extra_rows+' extra product rows share a barcode. Edit affected products to make each barcode unique.';duplicateBarcode.style.cssText='font-size:12px;color:#9a3412;padding:8px';host.appendChild(duplicateBarcode)}
+  } catch(error){card.style.display='block';summary.textContent=error.message;host.replaceChildren();}
 }
 
 document.addEventListener('DOMContentLoaded', loadProductsFromAPI);

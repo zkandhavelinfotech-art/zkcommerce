@@ -503,6 +503,11 @@ body {
   border-radius: 99px;
 }
 </style>
+<style>
+.analytics-chart-row{grid-template-columns:1fr!important}
+.analytics-chart-row>.zk-chart-wrap:nth-child(2),.secondary-analytics-row>*:nth-child(2){display:none!important}
+.secondary-analytics-row{grid-template-columns:1fr!important}
+</style>
 </head>
 <body>
 
@@ -651,10 +656,10 @@ body {
       <div class="zk-page-header flex-between" style="align-items:flex-start;margin-bottom:22px">
         <div>
           <div class="zk-page-title" style="display:flex;align-items:center;gap:8px">
-            Store Performance &amp; Revenue Analytics 📈
+            Store Sales &amp; Product Analytics 📈
           </div>
           <div class="zk-page-sub">
-            Real-time financial performance, order volume, traffic acquisition, and top converting products.
+            Sales from paid Razorpay and confirmed COD orders, plus product units and collected value.
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:12px">
@@ -670,76 +675,93 @@ body {
         <!-- Revenue Card -->
         <div class="stat-card-elevated accent-fire">
           <div class="stat-header">
-            <div class="zk-stat-label">Total Revenue</div>
+            <div class="zk-stat-label">Gross collected (period)</div>
             <div class="stat-icon" style="background:#FFF7ED;color:#FF6B00">💰</div>
           </div>
-          <div class="zk-stat-value fire-text" id="stat-revenue">₹4,82,360</div>
+          <div class="zk-stat-value fire-text" id="stat-revenue">—</div>
           <!-- Alias for older scripts expecting total-revenue -->
           <span id="total-revenue" style="display:none"></span>
           <div class="zk-stat-change up" style="margin-top:6px">
-            <span>↑ 22.4%</span>
-            <span style="color:var(--zk-muted);font-weight:500">vs prior period</span>
+            <span>Paid + confirmed COD</span>
+            <span style="color:var(--zk-muted);font-weight:500">includes GST and shipping</span>
           </div>
+          <div id="compare-revenue" style="font-size:11px;color:var(--zk-muted);margin-top:5px">Period comparison loading…</div>
         </div>
 
         <!-- Orders Card -->
         <div class="stat-card-elevated accent-indigo">
           <div class="stat-header">
-            <div class="zk-stat-label">Total Orders</div>
+            <div class="zk-stat-label">Orders (period)</div>
             <div class="stat-icon" style="background:#EEF2FF;color:#4F46E5">📦</div>
           </div>
-          <div class="zk-stat-value" id="stat-orders">284</div>
+          <div class="zk-stat-value" id="stat-orders">—</div>
           <!-- Alias for older scripts expecting total-orders -->
           <span id="total-orders" style="display:none"></span>
           <div class="zk-stat-change up" style="margin-top:6px">
-            <span>↑ 18.2%</span>
-            <span style="color:var(--zk-muted);font-weight:500">order volume</span>
+            <span>Paid + confirmed COD</span>
+            <span style="color:var(--zk-muted);font-weight:500">excludes canceled/returned</span>
           </div>
+          <div id="compare-orders" style="font-size:11px;color:var(--zk-muted);margin-top:5px">Period comparison loading…</div>
         </div>
 
         <!-- Avg Order Value Card -->
         <div class="stat-card-elevated accent-emerald">
           <div class="stat-header">
-            <div class="zk-stat-label">Avg Order Value (AOV)</div>
+            <div class="zk-stat-label">Avg order value (period)</div>
             <div class="stat-icon" style="background:#ECFDF5;color:#10B981">🏷️</div>
           </div>
-          <div class="zk-stat-value" id="stat-aov">₹1,698</div>
+          <div class="zk-stat-value" id="stat-aov">—</div>
           <!-- Alias for older scripts expecting avg-order -->
           <span id="avg-order" style="display:none"></span>
           <div class="zk-stat-change up" style="margin-top:6px">
-            <span>↑ ₹142</span>
-            <span style="color:var(--zk-muted);font-weight:500">per transaction</span>
+            <span>Selected-period average</span>
+            <span style="color:var(--zk-muted);font-weight:500">gross collected / qualifying orders</span>
           </div>
+          <div id="compare-aov" style="font-size:11px;color:var(--zk-muted);margin-top:5px">Period comparison loading…</div>
         </div>
 
         <!-- Unique Customers Card -->
         <div class="stat-card-elevated accent-purple">
           <div class="stat-header">
-            <div class="zk-stat-label">Unique Customers</div>
+            <div class="zk-stat-label">Unique customers (period)</div>
             <div class="stat-icon" style="background:#F5F3FF;color:#7C3AED">👥</div>
           </div>
-          <div class="zk-stat-value" id="stat-customers">682</div>
+          <div class="zk-stat-value" id="stat-customers">—</div>
           <!-- Alias for older scripts expecting unique-customers -->
           <span id="unique-customers" style="display:none"></span>
           <div class="zk-stat-change up" style="margin-top:6px">
-            <span>↑ 9.5%</span>
-            <span style="color:var(--zk-muted);font-weight:500">new buyers</span>
+            <span>Email, falling back to phone</span>
+            <span style="color:var(--zk-muted);font-weight:500">unique qualifying buyers</span>
           </div>
+          <div id="compare-customers" style="font-size:11px;color:var(--zk-muted);margin-top:5px">Period comparison loading…</div>
         </div>
 
-        <!-- Conversion Rate Card -->
+        <!-- Product count Card -->
         <div class="stat-card-elevated accent-amber">
           <div class="stat-header">
-            <div class="zk-stat-label">Store Conversion Rate</div>
+            <div class="zk-stat-label">Active Products</div>
             <div class="stat-icon" style="background:#FEF3C7;color:#D97706">🎯</div>
           </div>
-          <div class="zk-stat-value" id="stat-conv-rate">3.82%</div>
+          <div class="zk-stat-value" id="stat-active-products">—</div>
           <div class="zk-stat-change up" style="margin-top:6px">
-            <span>↑ 0.4%</span>
-            <span style="color:var(--zk-muted);font-weight:500">above industry avg</span>
+            <span>Current catalog</span>
+            <span style="color:var(--zk-muted);font-weight:500">active listings</span>
           </div>
         </div>
 
+      </div>
+
+      <div class="card" style="margin:0 0 20px;padding:18px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+          <div><div style="font-weight:800;font-size:15px">Shipping cost reconciliation</div><div id="shipping-cost-definition" style="font-size:11px;color:var(--zk-muted);margin-top:4px">Loading recorded carrier costs…</div></div>
+          <div style="font-size:11px;color:var(--zk-muted)">Selected period: <strong id="shipping-cost-period">30d</strong></div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:14px">
+          <div><div style="font-size:11px;color:var(--zk-muted)">Shipping charged</div><strong id="shipping-charged" style="font-size:18px">—</strong></div>
+          <div><div style="font-size:11px;color:var(--zk-muted)">Carrier cost recorded</div><strong id="shipping-actual-cost" style="font-size:18px">—</strong></div>
+          <div><div style="font-size:11px;color:var(--zk-muted)">Recorded shipping contribution</div><strong id="shipping-contribution" style="font-size:18px">—</strong></div>
+          <div><div style="font-size:11px;color:var(--zk-muted)">Carrier cost coverage</div><strong id="shipping-cost-coverage" style="font-size:18px">—</strong></div>
+        </div>
       </div>
 
       <!-- Main Visualizations Row -->
@@ -750,7 +772,8 @@ body {
           <div class="zk-chart-header">
             <div>
               <div class="zk-chart-title"><span>📊</span> Revenue Inflow by Day</div>
-              <div style="font-size:12px;color:var(--zk-muted);margin-top:2px" id="chart-sub-period">Daily sales performance over the selected timeframe</div>
+              <div style="font-size:12px;color:var(--zk-muted);margin-top:2px" id="chart-sub-period">Gross collected over the selected timeframe</div>
+              <div style="font-size:11px;color:var(--zk-muted);margin-top:4px">Paid Razorpay and confirmed COD. Includes GST and shipping; excludes returned, refunded, pending, and canceled orders.</div>
             </div>
             <div style="display:flex;align-items:center;gap:6px">
               <button onclick="setChartPeriod('30d')" id="btn-period-30d" class="zk-page-btn active" style="width:auto;padding:4px 12px;font-size:11px">30 Days</button>
@@ -777,88 +800,25 @@ body {
           <div class="chart-meta-row">
             <div class="chart-meta-item">
               <div class="chart-meta-lbl">Avg Daily Inflow</div>
-              <div class="chart-meta-val" id="meta-daily-avg">₹16,078</div>
+              <div class="chart-meta-val" id="meta-daily-avg">—</div>
             </div>
             <div class="chart-meta-item">
               <div class="chart-meta-lbl">Peak Sales Day</div>
-              <div class="chart-meta-val" id="meta-peak-day">₹34,250</div>
+              <div class="chart-meta-val" id="meta-peak-day">—</div>
             </div>
             <div class="chart-meta-item">
               <div class="chart-meta-lbl">Daily Velocity</div>
-              <div class="chart-meta-val" id="meta-velocity" style="color:#16A34A">9.4 Orders/day</div>
+              <div class="chart-meta-val" id="meta-velocity" style="color:#16A34A">—</div>
             </div>
           </div>
         </div>
 
-        <!-- Acquisition Channels & Traffic Sources -->
-        <div class="zk-chart-wrap" style="justify-content:space-between">
-          <div>
-            <div class="zk-chart-header">
-              <div class="zk-chart-title"><span>🌐</span> Traffic &amp; Acquisition</div>
-              <span class="badge" style="background:#EFF6FF;color:#2563EB;font-weight:700">5 Channels</span>
-            </div>
-
-            <div style="display:flex;flex-direction:column;gap:14px;margin-top:8px">
-
-              <div>
-                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:6px">
-                  <span style="color:var(--zk-text);display:flex;align-items:center;gap:6px"><span>🔗</span> Direct / Store URL</span>
-                  <span style="font-weight:700;color:var(--zk-fire)">42%</span>
-                </div>
-                <div class="progress-track">
-                  <div class="progress-fill" style="width:42%;background:var(--zk-fire)"></div>
-                </div>
-              </div>
-
-              <div>
-                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:6px">
-                  <span style="color:var(--zk-text);display:flex;align-items:center;gap:6px"><span>💬</span> WhatsApp Direct Store</span>
-                  <span style="font-weight:700;color:#16A34A">28%</span>
-                </div>
-                <div class="progress-track">
-                  <div class="progress-fill" style="width:28%;background:#22C55E"></div>
-                </div>
-              </div>
-
-              <div>
-                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:6px">
-                  <span style="color:var(--zk-text);display:flex;align-items:center;gap:6px"><span>🔍</span> Google Organic Search</span>
-                  <span style="font-weight:700;color:#4F46E5">18%</span>
-                </div>
-                <div class="progress-track">
-                  <div class="progress-fill" style="width:18%;background:#4F46E5"></div>
-                </div>
-              </div>
-
-              <div>
-                <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:6px">
-                  <span style="color:var(--zk-text);display:flex;align-items:center;gap:6px"><span>📸</span> Instagram &amp; Social</span>
-                  <span style="font-weight:700;color:#C41E3A">12%</span>
-                </div>
-                <div class="progress-track">
-                  <div class="progress-fill" style="width:12%;background:#C41E3A"></div>
-                </div>
-              </div>
-
-            </div>
-          </div>
-
-          <div style="margin-top:20px;padding:14px;background:var(--zk-pale);border-radius:12px;display:flex;align-items:center;justify-content:space-between">
-            <div>
-              <div style="font-size:11px;color:var(--zk-muted);font-weight:700;text-transform:uppercase">WhatsApp Conversion</div>
-              <div style="font-family:var(--font-display);font-size:22px;font-weight:800;color:#16A34A">14.2%</div>
-            </div>
-            <div style="text-align:right">
-              <div style="font-size:11px;color:var(--zk-muted);font-weight:700;text-transform:uppercase">Highest ROI</div>
-              <div style="font-size:12px;font-weight:700;color:var(--zk-text)">WhatsApp Connect</div>
-            </div>
-          </div>
-
-        </div>
+        <!-- Order attribution from persisted checkout UTM/referrer data -->
+        <div class="zk-chart-wrap" style="justify-content:space-between"><div style="width:100%"><div class="zk-chart-header" style="justify-content:space-between"><div><div class="zk-chart-title">Sales attribution</div><div style="font-size:11px;color:var(--zk-muted);margin-top:3px">Qualifying paid Razorpay and confirmed COD orders · top 8 sources</div></div><button onclick="exportAttributionCSV()" class="btn btn-secondary btn-sm">Export attribution CSV</button></div><div id="attribution-note" style="font-size:12px;color:var(--zk-muted);margin:12px 0">Loading captured campaign data…</div><div class="table-wrap"><table style="width:100%;font-size:12px"><thead><tr><th>Source</th><th>Campaign</th><th>Orders</th><th>Gross collected</th><th>Order share</th></tr></thead><tbody id="attribution-rows"><tr><td colspan="5" style="padding:20px;text-align:center;color:var(--zk-muted)">Loading…</td></tr></tbody></table></div></div></div>
 
       </div>
 
-      <!-- Secondary Table & Customer Health Row -->
+      <!-- Secondary Table & New &amp; returning customers Row -->
       <div class="secondary-analytics-row">
 
         <!-- Top Products Table -->
@@ -866,7 +826,7 @@ body {
           <div style="padding:18px 22px;border-bottom:1px solid var(--zk-border);display:flex;align-items:center;justify-content:space-between">
             <div>
               <div style="font-family:var(--font-display);font-size:15px;font-weight:800;color:var(--zk-text)">Top Selling Products</div>
-              <div style="font-size:11px;color:var(--zk-muted)">Best-sellers by unit volume and total revenue</div>
+              <div style="font-size:11px;color:var(--zk-muted)">Qualifying units sold and gross collected</div>
             </div>
             <a href="products.html" style="font-size:12px;font-weight:700;color:var(--zk-fire);display:flex;align-items:center;gap:4px">
               All products →
@@ -878,40 +838,11 @@ body {
               <tr>
                 <th>Product</th>
                 <th>Units Sold</th>
-                <th>Revenue</th>
-                <th>Avg Rating</th>
-                <th>Conversion</th>
+                <th>Gross Collected</th>
               </tr>
             </thead>
             <tbody id="top-products-body">
-              <tr>
-                <td class="col-primary">Kanjivaram Silk Saree — Red</td>
-                <td>142</td>
-                <td>₹17,75,000</td>
-                <td>⭐ 4.8</td>
-                <td><span class="top-prod-badge">5.2%</span></td>
-              </tr>
-              <tr>
-                <td class="col-primary">Cotton Kurta Set — Navy Blue</td>
-                <td>310</td>
-                <td>₹6,81,690</td>
-                <td>⭐ 4.6</td>
-                <td><span class="top-prod-badge">4.1%</span></td>
-              </tr>
-              <tr>
-                <td class="col-primary">Zari Embroidered Blouse</td>
-                <td>88</td>
-                <td>₹1,27,600</td>
-                <td>⭐ 4.7</td>
-                <td><span class="top-prod-badge">3.8%</span></td>
-              </tr>
-              <tr>
-                <td class="col-primary">Handloom Floral Dupatta</td>
-                <td>220</td>
-                <td>₹1,95,800</td>
-                <td>⭐ 4.5</td>
-                <td><span class="top-prod-badge">3.2%</span></td>
-              </tr>
+              <tr><td colspan="3" class="col-primary">Loading qualifying sales…</td></tr>
             </tbody>
           </table>
         </div>
@@ -920,39 +851,39 @@ body {
         <div class="zk-chart-wrap" style="justify-content:space-between">
           <div>
             <div class="zk-chart-header">
-              <div class="zk-chart-title"><span>👥</span> Customer Health</div>
-              <span class="badge" style="background:#F0FDF4;color:#15803D;font-weight:700">Healthy</span>
+              <div class="zk-chart-title"><span>👥</span> New &amp; returning customers</div>
+              <span id="cohort-period-label" class="badge" style="background:#F0FDF4;color:#15803D;font-weight:700">Selected period</span>
             </div>
 
             <div style="display:flex;flex-direction:column;gap:16px;margin-top:8px">
 
               <div>
                 <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:6px">
-                  <span style="color:var(--zk-text)">Repeat Customer Rate</span>
-                  <span style="font-weight:700;color:#16A34A">38.4%</span>
+                  <span style="color:var(--zk-text)">Returning buyer share</span>
+                  <span id="cohort-repeat-rate" style="font-weight:700;color:#16A34A">—</span>
                 </div>
                 <div class="progress-track">
-                  <div class="progress-fill" style="width:38.4%;background:#16A34A"></div>
+                  <div id="cohort-repeat-bar" class="progress-fill" style="width:0%;background:#16A34A"></div>
                 </div>
               </div>
 
               <div>
                 <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:6px">
-                  <span style="color:var(--zk-text)">Customer Lifetime Value (LTV)</span>
-                  <span style="font-weight:700;color:var(--zk-text)">₹8,420</span>
+                  <span style="color:var(--zk-text)">New customers</span>
+                  <span id="cohort-new-customers" style="font-weight:700;color:var(--zk-text)">—</span>
                 </div>
                 <div class="progress-track">
-                  <div class="progress-fill" style="width:68%;background:#4F46E5"></div>
+                  <div id="cohort-new-bar" class="progress-fill" style="width:0%;background:#4F46E5"></div>
                 </div>
               </div>
 
               <div>
                 <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:6px">
-                  <span style="color:var(--zk-text)">Cart Checkout Abandonment</span>
-                  <span style="font-weight:700;color:#EA580C">24.6%</span>
+                  <span style="color:var(--zk-text)">Returning customers</span>
+                  <span id="cohort-returning-customers" style="font-weight:700;color:#EA580C">—</span>
                 </div>
                 <div class="progress-track">
-                  <div class="progress-fill" style="width:24.6%;background:#FF6B00"></div>
+                  <div id="cohort-returning-bar" class="progress-fill" style="width:0%;background:#FF6B00"></div>
                 </div>
               </div>
 
@@ -961,10 +892,10 @@ body {
 
           <div style="margin-top:20px;padding:14px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:12px">
             <div style="display:flex;align-items:center;gap:8px;color:#C2410C;font-size:12px;font-weight:700">
-              <span>💡 Retention Opportunity</span>
+              <span>Customer cohort definition</span>
             </div>
-            <div style="font-size:11px;color:#9A3412;margin-top:4px;line-height:1.4">
-              Sending WhatsApp automated cart recovery nudges within 2 hours recaptures up to 34% of abandoned checkouts.
+            <div id="cohort-definition" style="font-size:11px;color:#9A3412;margin-top:4px;line-height:1.4">
+              First-time and returning buyers are based on the selected period and qualifying paid or confirmed COD orders.
             </div>
           </div>
 
@@ -981,29 +912,14 @@ body {
 <script src="../assets/js/app.js"></script>
 <script>
 var API_BASE = ZK.api;
+function escapeAnalyticsHtml(value){return String(value??'').replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])})}
 
 // Dynamic Chart Data Generator & Renderer
 var chartPeriods = {
-  '30d': {
-    label: 'Daily sales performance over the last 30 days',
-    labels: ['1 Oct', '8 Oct', '15 Oct', '22 Oct', 'Today'],
-    data: [14200, 18900, 12500, 24100, 16800, 22400, 19200, 28500, 31200, 27400, 34250, 29800]
-  },
-  '7d': {
-    label: 'Daily sales performance over the last 7 days',
-    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-    data: [19400, 22100, 18300, 27600, 31200, 34250, 29800]
-  },
-  'month': {
-    label: 'Sales inflow by calendar weeks for October 2026',
-    labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Week 5'],
-    data: [98400, 124500, 118200, 141260]
-  },
-  '90d': {
-    label: 'Quarterly sales volume across the last 90 days',
-    labels: ['Aug', 'Late Aug', 'Early Sep', 'Mid Sep', 'Late Sep', 'Oct', 'Today'],
-    data: [210000, 245000, 289000, 312000, 345000, 420000, 482360]
-  }
+  '30d': { label: 'Gross collected over the last 30 days', labels: [], data: [] },
+  '7d': { label: 'Gross collected over the last 7 days', labels: [], data: [] },
+  'month': { label: 'Gross collected this calendar month', labels: [], data: [] },
+  '90d': { label: 'Gross collected over the last 90 days', labels: [], data: [] }
 };
 
 var currentPeriod = '30d';
@@ -1033,15 +949,19 @@ function renderRevenueChart(periodKey) {
   var container = document.getElementById('revenue-chart-bars');
   if (!container) return;
 
-  var maxVal = Math.max.apply(null, config.data) || 1;
+  var maxVal = Math.max.apply(null, config.data) || 0;
+  if (!config.data.length) {
+    container.innerHTML = '<div style="padding:32px;text-align:center;color:var(--zk-muted)">No qualifying sales in this period.</div>';
+  } else {
   container.innerHTML = config.data.map(function(val, idx) {
-    var pct = Math.round((val / maxVal) * 90) + 10;
+    var pct = maxVal ? Math.round((val / maxVal) * 90) + 10 : 5;
     var formatted = fmt ? fmt.inrCompact(val) : ('₹' + val.toLocaleString('en-IN'));
     return '<div class="chart-bar-col">'
       + '<div class="chart-bar-tooltip">' + formatted + '</div>'
       + '<div class="chart-bar-fill" style="height:' + pct + '%"></div>'
       + '</div>';
   }).join('');
+  }
 
   var labelsRow = document.getElementById('revenue-chart-labels');
   if (labelsRow && config.labels) {
@@ -1052,15 +972,20 @@ function renderRevenueChart(periodKey) {
 
   // Update meta statistics
   var total = config.data.reduce(function(a, b){ return a + b; }, 0);
-  var avg = Math.round(total / config.data.length);
+  var avg = config.data.length ? Math.round(total / config.data.length) : 0;
   var peak = maxVal;
   setEl('meta-daily-avg', fmt ? fmt.inrCompact(avg) : ('₹' + avg));
   setEl('meta-peak-day',  fmt ? fmt.inrCompact(peak) : ('₹' + peak));
+  setEl('meta-velocity', ((config.orders||[]).reduce(function(a,b){return a+(Number(b)||0)},0)/Math.max(config.data.length,1)).toFixed(1)+' orders/day');
 }
 
 function setChartPeriod(p) {
   renderRevenueChart(p);
   fetchPeriodRevenue(p);
+  fetchAttribution(p);
+  fetchCustomerCohorts(p);
+  fetchPeriodComparison(p);
+  fetchShippingCosts(p);
 }
 
 function onPeriodChange(val) {
@@ -1077,12 +1002,8 @@ async function fetchPeriodRevenue(p) {
     });
     if (r.ok) {
       var data = await r.json();
-      if (data && data.chart && Array.isArray(data.chart) && data.chart.length) {
-        chartPeriods[p] = {
-          label: 'Live sales performance for period ' + p,
-          labels: data.chart.map(function(item){ return item.date ? item.date.substring(5) : ''; }),
-          data: data.chart.map(function(item){ return parseInt(item.revenue, 10) || 0; })
-        };
+      if (data && data.chart && Array.isArray(data.chart)) {
+        chartPeriods[p] = {label:data.label||('Gross collected for '+p),labels:data.chart.map(function(item){return item.date?String(item.date).substring(5):''}),data:data.chart.map(function(item){return Number(item.gross_collected)||0}),orders:data.chart.map(function(item){return Number(item.orders)||0})};
         renderRevenueChart(p);
       }
     }
@@ -1109,13 +1030,14 @@ async function loadAnalytics(showToast) {
   renderRevenueChart(currentPeriod);
 
   if (!token) {
-    console.log('No token: using default presentation analytics');
+    var noTokenRows=document.getElementById('top-products-body');
+    if(noTokenRows)noTokenRows.innerHTML='<tr><td colspan="3" style="text-align:center;padding:24px;color:var(--zk-muted)">Sign in to load store analytics.</td></tr>';
     return;
   }
 
   if (token.startsWith('demo_token')) {
-    console.log('Demo mode: sample presentation analytics active');
-    if (showToast) alertToast('Sample demo analytics active');
+    var demoRows=document.getElementById('top-products-body');
+    if(demoRows)demoRows.innerHTML='<tr><td colspan="3" style="text-align:center;padding:24px;color:var(--zk-muted)">Connect a store database to view sales analytics.</td></tr>';
     return;
   }
 
@@ -1124,13 +1046,15 @@ async function loadAnalytics(showToast) {
     var r = await fetch(API_BASE + '/analytics/dashboard', {
       headers: { 'Authorization': 'Bearer ' + token }
     });
+    if(!r.ok){var errorData=await r.json().catch(function(){return{}});throw new Error(errorData.error||'Could not load analytics');}
     if (r.ok) {
       var data = await r.json();
       if (data) {
-        var rev = (data.revenue && data.revenue.total) ? data.revenue.total : 482360;
-        var orders = (data.orders && data.orders.total) ? data.orders.total : 284;
-        var custs = (data.customers && data.customers.total) ? data.customers.total : 682;
-        var aov = orders > 0 ? Math.round(rev / orders) : 1698;
+        var rev = Number(data.revenue && data.revenue.total) || 0;
+        var orders = Number(data.orders && data.orders.total) || 0;
+        var custs = Number(data.customers && data.customers.total) || 0;
+        var activeProducts = Number(data.products && data.products.active) || 0;
+        var aov = orders > 0 ? Math.round(rev / orders) : 0;
 
         setEl('stat-revenue', fmt ? fmt.inrCompact(rev) : ('₹' + rev));
         setEl('total-revenue', fmt ? fmt.inr(rev) : ('₹' + rev));
@@ -1143,24 +1067,15 @@ async function loadAnalytics(showToast) {
 
         setEl('stat-customers', custs);
         setEl('unique-customers', custs);
+        setEl('stat-active-products', activeProducts);
 
         // Populate Top Products Table if present
-        if (data.topProducts && Array.isArray(data.topProducts) && data.topProducts.length) {
+        if (data.topProducts && Array.isArray(data.topProducts)) {
           var tbody = document.getElementById('top-products-body');
           if (tbody) {
-            tbody.innerHTML = data.topProducts.map(function(p, idx) {
-              var sold = p.sold || 0;
-              var price = parseFloat(p.price) || 0;
-              var totalProdRev = sold * price;
-              var convRate = (3.2 + (idx * 0.4)).toFixed(1) + '%';
-              return '<tr>'
-                + '<td class="col-primary">' + (p.name || 'Product #' + p.id) + '</td>'
-                + '<td>' + sold + '</td>'
-                + '<td>' + (fmt ? fmt.inr(totalProdRev) : ('₹' + totalProdRev)) + '</td>'
-                + '<td>⭐ 4.' + (8 - (idx % 3)) + '</td>'
-                + '<td><span class="top-prod-badge">' + convRate + '</span></td>'
-                + '</tr>';
-            }).join('');
+            tbody.innerHTML = data.topProducts.length ? data.topProducts.map(function(p) {
+              return '<tr><td class="col-primary">'+escapeAnalyticsHtml(p.name||('Product #'+p.id))+'</td><td>'+Number(p.units_sold||0)+'</td><td>'+(fmt?fmt.inr(Number(p.gross_collected)||0):('₹'+Number(p.gross_collected||0).toLocaleString('en-IN')) )+'</td></tr>';
+            }).join('') : '<tr><td colspan="3" style="text-align:center;padding:24px;color:var(--zk-muted)">No qualifying sales yet.</td></tr>';
           }
         }
       }
@@ -1168,6 +1083,10 @@ async function loadAnalytics(showToast) {
 
     // 2. Fetch Period Chart Data
     await fetchPeriodRevenue(currentPeriod);
+    await fetchAttribution(currentPeriod);
+    await fetchCustomerCohorts(currentPeriod);
+    await fetchPeriodComparison(currentPeriod);
+    await fetchShippingCosts(currentPeriod);
 
     if (showToast) {
       alertToast('Analytics synchronized with live database');
@@ -1178,31 +1097,37 @@ async function loadAnalytics(showToast) {
   }
 }
 
-function exportAnalyticsCSV() {
-  var config = chartPeriods[currentPeriod] || chartPeriods['30d'];
-  var csvRows = [
-    ['Period', currentPeriod],
-    ['Exported At', new Date().toISOString()],
-    [''],
-    ['Label', 'Revenue (INR)', 'Order Count Estimate']
-  ];
-
-  config.data.forEach(function(val, idx) {
-    var lbl = (config.labels && config.labels[idx]) ? config.labels[idx] : ('Item ' + (idx + 1));
-    var estOrders = Math.max(1, Math.round(val / 1698));
-    csvRows.push([lbl, val, estOrders]);
-  });
-
-  var csvContent = 'data:text/csv;charset=utf-8,' + csvRows.map(function(e){ return e.join(','); }).join('\n');
-  var encodedUri = encodeURI(csvContent);
-  var link = document.createElement('a');
-  link.setAttribute('href', encodedUri);
-  link.setAttribute('download', 'zkcommerce_analytics_' + currentPeriod + '.csv');
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-
-  alertToast('Analytics CSV exported successfully');
+async function fetchAttribution(period){const body=document.getElementById('attribution-rows'),note=document.getElementById('attribution-note');if(!body)return;try{const response=await fetch(API_BASE+'/analytics/attribution?period='+encodeURIComponent(period),{headers:{Authorization:'Bearer '+auth.token}});const data=await response.json().catch(function(){return{}});if(!response.ok)throw new Error(data.error||'Could not load attribution');const rows=data.rows||[];note.textContent=rows.length?data.definition:'No qualifying orders have been attributed in this period yet. Campaign tags are captured when a customer completes checkout.';body.innerHTML=rows.length?rows.slice(0,8).map(function(row){return '<tr><td>'+escapeAnalyticsHtml(row.source||'direct')+(row.medium?'<div style="font-size:10px;color:var(--zk-muted)">'+escapeAnalyticsHtml(row.medium)+'</div>':'')+'</td><td>'+escapeAnalyticsHtml(row.campaign||'—')+(row.content?' · '+escapeAnalyticsHtml(row.content):'')+'</td><td>'+Number(row.orders||0)+'</td><td>'+(fmt?fmt.inr(Number(row.gross_collected)||0):('₹'+Number(row.gross_collected||0).toLocaleString('en-IN')))+'</td><td>'+(Number(row.order_share||0)*100).toFixed(1)+'%</td></tr>'}).join(''):'<tr><td colspan="5" style="padding:20px;text-align:center;color:var(--zk-muted)">No attributed orders in this period.</td></tr>';}catch(error){note.textContent=error.message;body.innerHTML='';}}
+async function fetchShippingCosts(period){try{const response=await fetch(API_BASE+'/analytics/shipping-costs?period='+encodeURIComponent(period),{headers:{Authorization:'Bearer '+auth.token}}),data=await response.json().catch(function(){return{}});if(!response.ok)throw new Error(data.error||'Unable to load shipping costs');document.getElementById('shipping-cost-period').textContent=period==='month'?'This month':'Last '+period.replace('d',' days');document.getElementById('shipping-charged').textContent=fmt?fmt.inr(Number(data.shipping_charged)||0):('₹'+Number(data.shipping_charged||0).toLocaleString('en-IN'));document.getElementById('shipping-actual-cost').textContent=fmt?fmt.inr(Number(data.actual_carrier_cost_recorded)||0):('₹'+Number(data.actual_carrier_cost_recorded||0).toLocaleString('en-IN'));document.getElementById('shipping-contribution').textContent=fmt?fmt.inr(Number(data.shipping_contribution_recorded)||0):('₹'+Number(data.shipping_contribution_recorded||0).toLocaleString('en-IN'));document.getElementById('shipping-cost-coverage').textContent=Number(data.cost_coverage||0).toLocaleString('en-IN',{style:'percent',maximumFractionDigits:0})+' · '+Number(data.costed_units||0)+'/'+Number(data.shipment_units||0);document.getElementById('shipping-cost-definition').textContent=data.definition||'';}catch(error){document.getElementById('shipping-cost-definition').textContent=error.message;}}
+async function fetchPeriodComparison(period){
+  try{
+    const response=await fetch(API_BASE+'/analytics/compare?period='+encodeURIComponent(period),{headers:{Authorization:'Bearer '+auth.token}}),data=await response.json().catch(function(){return{}});
+    if(!response.ok)throw new Error(data.error||'Could not compare periods');
+    const current=data.current||{},previous=data.previous||{},definitions=[['revenue','compare-revenue'],['orders','compare-orders'],['customers','compare-customers'],['aov','compare-aov']];
+    setEl('stat-revenue',fmt?fmt.inrCompact(Number(current.revenue)||0):('₹'+Number(current.revenue||0).toLocaleString('en-IN')));setEl('total-revenue',fmt?fmt.inr(Number(current.revenue)||0):('₹'+Number(current.revenue||0).toLocaleString('en-IN')));
+    setEl('stat-orders',Number(current.orders)||0);setEl('total-orders',Number(current.orders)||0);setEl('stat-customers',Number(current.customers)||0);setEl('unique-customers',Number(current.customers)||0);
+    const aov=Number(current.aov)||0;setEl('stat-aov',fmt?fmt.inr(aov):('₹'+aov.toLocaleString('en-IN')));setEl('avg-order',fmt?fmt.inr(aov,2):('₹'+aov.toLocaleString('en-IN')));
+    definitions.forEach(function(pair){const metric=pair[0],node=document.getElementById(pair[1]);if(!node)return;const change=data.changes&&data.changes[metric]||{},delta=Number(change.delta)||0,pct=change.percent===null?null:Number(change.percent),sign=delta>0?'+':delta<0?'−':'',magnitude=Math.abs(delta),absolute=metric==='orders'||metric==='customers'?magnitude.toLocaleString('en-IN'):(fmt?fmt.inr(magnitude):('₹'+magnitude.toLocaleString('en-IN')));node.textContent=pct===null?(Number(current[metric])?'New activity · no previous-period baseline':'No activity in either period'):sign+absolute+' ('+(pct>0?'+':'')+pct.toFixed(1)+'%) vs previous equal-length period';node.style.color=delta<0?'#B42318':delta>0?'#15803D':'var(--zk-muted)';});
+  }catch(error){['compare-revenue','compare-orders','compare-customers','compare-aov'].forEach(function(id){setEl(id,error.message)});}
+}async function fetchCustomerCohorts(period){
+  const repeat=document.getElementById('cohort-repeat-rate');if(!repeat)return;
+  try{
+    const response=await fetch(API_BASE+'/analytics/customers/cohorts?period='+encodeURIComponent(period),{headers:{Authorization:'Bearer '+auth.token}});
+    const data=await response.json().catch(function(){return{}});if(!response.ok)throw new Error(data.error||'Could not load customer cohorts');
+    const buyers=Number(data.buyers)||0,newBuyers=Number(data.new_customers)||0,returning=Number(data.returning_customers)||0,rate=Number(data.repeat_rate)||0;
+    document.getElementById('cohort-period-label').textContent=period==='month'?'This month':'Last '+period.replace('d',' days');repeat.textContent=(rate*100).toFixed(1)+'%';document.getElementById('cohort-new-customers').textContent=newBuyers.toLocaleString('en-IN');document.getElementById('cohort-returning-customers').textContent=returning.toLocaleString('en-IN');
+    document.getElementById('cohort-repeat-bar').style.width=Math.min(100,rate*100)+'%';document.getElementById('cohort-new-bar').style.width=(buyers?Math.min(100,newBuyers/buyers*100):0)+'%';document.getElementById('cohort-returning-bar').style.width=(buyers?Math.min(100,returning/buyers*100):0)+'%';document.getElementById('cohort-definition').textContent=data.definition||'Counts use qualifying paid and confirmed COD orders for the selected period.';
+  }catch(error){repeat.textContent='—';document.getElementById('cohort-definition').textContent=error.message;}
+}async function exportAttributionCSV(){if(!auth.token){alertToast('Sign in to export attribution');return;}try{const response=await fetch(API_BASE+'/analytics/attribution.csv?period='+encodeURIComponent(currentPeriod),{headers:{Authorization:'Bearer '+auth.token}});if(!response.ok){const data=await response.json().catch(function(){return{}});throw new Error(data.error||'Export failed');}const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='zkcommerce_attribution_'+currentPeriod+'.csv';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);alertToast('Attribution CSV exported');}catch(error){alertToast(error.message||'Unable to export attribution');}}
+async function exportAnalyticsCSV() {
+  if(!auth.token){alertToast('Sign in to export store analytics');return;}
+  try{
+    var response=await fetch(API_BASE+'/analytics/export.csv?period='+encodeURIComponent(currentPeriod),{headers:{Authorization:'Bearer '+auth.token}});
+    if(!response.ok){var error=await response.json().catch(function(){return{}});throw new Error(error.error||'Export failed');}
+    var blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=url;link.download='zkcommerce_revenue_'+currentPeriod+'.csv';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+    alertToast('Revenue CSV exported');
+  }catch(error){alertToast(error.message||'Unable to export analytics');}
 }
 
 function setEl(id, val) {

@@ -379,6 +379,389 @@ const MIGRATIONS = [
         \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
       ) ${TABLE_OPTS}`
     ]
+  },
+  {
+    id: '016_return_requests',
+    version: '1.0.27',
+    description: 'Merchant return requests and manual refund tracking',
+    steps: [`CREATE TABLE IF NOT EXISTS \`return_requests\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` BIGINT NOT NULL,
+      \`order_id\` BIGINT NOT NULL,
+      \`reason\` VARCHAR(120) NOT NULL,
+      \`customer_note\` TEXT DEFAULT NULL,
+      \`refund_amount\` DECIMAL(12,2) NOT NULL DEFAULT 0,
+      \`status\` VARCHAR(30) NOT NULL DEFAULT 'requested',
+      \`rejection_reason\` TEXT DEFAULT NULL,
+      \`requested_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      \`received_at\` DATETIME DEFAULT NULL,
+      \`refunded_at\` DATETIME DEFAULT NULL,
+      UNIQUE KEY \`uq_return_order\` (\`order_id\`),
+      INDEX \`idx_return_requests_store_status\` (\`store_id\`,\`status\`,\`requested_at\`)
+    ) ${TABLE_OPTS}`]
+  },
+  {
+    id: '017_admin_store_events',
+    version: '1.0.28',
+    description: 'Auditable platform-admin store status changes',
+    steps: [`CREATE TABLE IF NOT EXISTS \`admin_store_events\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` BIGINT NOT NULL,
+      \`actor_id\` BIGINT DEFAULT NULL,
+      \`previous_status\` VARCHAR(30) NOT NULL,
+      \`new_status\` VARCHAR(30) NOT NULL,
+      \`reason\` TEXT NOT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX \`idx_admin_store_events_store_date\` (\`store_id\`,\`created_at\`)
+    ) ${TABLE_OPTS}`]
+  },
+  {
+    id: '018_staff_accounts',
+    version: '1.0.29',
+    description: 'Store scoped staff sign in, invitation tokens and role permissions',
+    steps: [`CREATE TABLE IF NOT EXISTS \`store_staff\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` BIGINT NOT NULL,
+      \`name\` VARCHAR(150) NOT NULL,
+      \`email\` VARCHAR(255) NOT NULL,
+      \`role\` VARCHAR(40) NOT NULL DEFAULT 'operator',
+      \`permissions\` JSON NOT NULL,
+      \`active\` TINYINT(1) NOT NULL DEFAULT 1,
+      \`password_hash\` VARCHAR(255) DEFAULT NULL,
+      \`invite_token_hash\` VARCHAR(64) DEFAULT NULL,
+      \`invite_expires_at\` DATETIME DEFAULT NULL,
+      \`invited_at\` DATETIME DEFAULT NULL,
+      \`last_login\` DATETIME DEFAULT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY \`uq_store_staff_email\` (\`store_id\`,\`email\`),
+      INDEX \`idx_store_staff_invite_hash\` (\`invite_token_hash\`)
+    ) ${TABLE_OPTS}`,
+      { addColumn: { table: 'store_staff', column: 'password_hash', definition: 'VARCHAR(255) DEFAULT NULL' } },
+      { addColumn: { table: 'store_staff', column: 'invite_token_hash', definition: 'VARCHAR(64) DEFAULT NULL' } },
+      { addColumn: { table: 'store_staff', column: 'invite_expires_at', definition: 'DATETIME DEFAULT NULL' } },
+      { addColumn: { table: 'store_staff', column: 'invited_at', definition: 'DATETIME DEFAULT NULL' } },
+      { addColumn: { table: 'store_staff', column: 'last_login', definition: 'DATETIME DEFAULT NULL' } }
+    ]
+  },
+  {
+    id: '019_coupon_rules',
+    version: '1.0.30',
+    description: 'Checkout compatible coupon limits, scheduling, usage counts and unique store codes',
+    steps: [
+      { addColumn: { table: 'coupons', column: 'minimum_order', definition: 'DECIMAL(10,2) NOT NULL DEFAULT 0.00' } },
+      { addColumn: { table: 'coupons', column: 'usage_limit', definition: 'INT DEFAULT NULL' } },
+      { addColumn: { table: 'coupons', column: 'used_count', definition: 'INT NOT NULL DEFAULT 0' } },
+      { addColumn: { table: 'coupons', column: 'starts_at', definition: 'DATETIME DEFAULT NULL' } },
+      { addColumn: { table: 'coupons', column: 'expires_at', definition: 'DATETIME DEFAULT NULL' } },
+      'UPDATE `coupons` SET `minimum_order`=`min_order_amount` WHERE `minimum_order`=0 AND `min_order_amount`>0',
+      "UPDATE `coupons` SET `discount_type`='percent' WHERE `discount_type`='percentage'",
+      'CREATE UNIQUE INDEX `uq_coupons_store_code` ON `coupons` (`store_id`,`code`)'
+    ]
+  },
+  {
+    id: '020_support_inbox',
+    version: '1.0.31',
+    description: 'Persist public contact messages and back-in-stock requests for the merchant inbox',
+    steps: [
+      `CREATE TABLE IF NOT EXISTS \`contact_messages\` (
+        \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+        \`store_id\` BIGINT NOT NULL,
+        \`name\` VARCHAR(150) NOT NULL,
+        \`email\` VARCHAR(255) DEFAULT NULL,
+        \`phone\` VARCHAR(30) DEFAULT NULL,
+        \`reason\` VARCHAR(40) NOT NULL DEFAULT 'general',
+        \`message\` TEXT NOT NULL,
+        \`inbox_status\` VARCHAR(20) NOT NULL DEFAULT 'unread',
+        \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX \`idx_contact_messages_store_status_date\` (\`store_id\`,\`inbox_status\`,\`created_at\`)
+      ) ${TABLE_OPTS}`,
+      `CREATE TABLE IF NOT EXISTS \`notify_requests\` (
+        \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+        \`store_id\` BIGINT NOT NULL,
+        \`email\` VARCHAR(255) NOT NULL,
+        \`product_label\` VARCHAR(100) DEFAULT NULL,
+        \`product_id\` BIGINT DEFAULT NULL,
+        \`inbox_status\` VARCHAR(20) NOT NULL DEFAULT 'unread',
+        \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX \`idx_notify_requests_store_status_date\` (\`store_id\`,\`inbox_status\`,\`created_at\`)
+      ) ${TABLE_OPTS}`,
+      { addColumn: { table: 'contact_messages', column: 'inbox_status', definition: "VARCHAR(20) NOT NULL DEFAULT 'unread'" } },
+      { addColumn: { table: 'notify_requests', column: 'product_id', definition: 'BIGINT DEFAULT NULL' } },
+      { addColumn: { table: 'notify_requests', column: 'inbox_status', definition: "VARCHAR(20) NOT NULL DEFAULT 'unread'" } }
+    ]
+  },
+  {
+    id: '021_saas_entitlements',
+    version: '1.0.32',
+    description: 'Store plan, billing state, trial deadline and plan change timestamp',
+    steps: [
+      { addColumn: { table: 'stores', column: 'plan_code', definition: "VARCHAR(30) NOT NULL DEFAULT 'growth'" } },
+      { addColumn: { table: 'stores', column: 'billing_status', definition: "VARCHAR(30) NOT NULL DEFAULT 'active'" } },
+      { addColumn: { table: 'stores', column: 'trial_ends_at', definition: 'DATETIME DEFAULT NULL' } },
+      { addColumn: { table: 'stores', column: 'billing_period_end', definition: 'DATETIME DEFAULT NULL' } },
+      { addColumn: { table: 'stores', column: 'billing_due_at', definition: 'DATETIME DEFAULT NULL' } },
+      { addColumn: { table: 'stores', column: 'plan_updated_at', definition: 'DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP' } }
+    ]
+  },
+  {
+    id: '022_staff_audit',
+    version: '1.0.33',
+    description: 'Audit store staff invitations, access changes, and removals',
+    steps: [`CREATE TABLE IF NOT EXISTS \`store_staff_events\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` BIGINT NOT NULL,
+      \`actor_id\` BIGINT DEFAULT NULL,
+      \`actor_name\` VARCHAR(150) DEFAULT NULL,
+      \`actor_email\` VARCHAR(255) DEFAULT NULL,
+      \`staff_id\` BIGINT DEFAULT NULL,
+      \`staff_email\` VARCHAR(255) DEFAULT NULL,
+      \`action\` VARCHAR(40) NOT NULL,
+      \`before_data\` JSON DEFAULT NULL,
+      \`after_data\` JSON DEFAULT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX \`idx_store_staff_events_store_date\` (\`store_id\`,\`created_at\`)
+    ) ${TABLE_OPTS}`]
+  },
+  {
+    id: '023_order_attribution',
+    version: '1.0.34',
+    description: 'Persist first-party checkout campaign and referrer attribution on orders',
+    steps: [
+      { addColumn: { table: 'orders', column: 'attribution_source', definition: 'VARCHAR(120) DEFAULT NULL' } },
+      { addColumn: { table: 'orders', column: 'attribution_medium', definition: 'VARCHAR(120) DEFAULT NULL' } },
+      { addColumn: { table: 'orders', column: 'attribution_campaign', definition: 'VARCHAR(120) DEFAULT NULL' } },
+      { addColumn: { table: 'orders', column: 'attribution_content', definition: 'VARCHAR(120) DEFAULT NULL' } },
+      { addColumn: { table: 'orders', column: 'attribution_referrer', definition: 'VARCHAR(255) DEFAULT NULL' } },
+      { addIndex: { table: 'orders', name: 'idx_orders_store_attribution', columns: '`store_id`,`attribution_source`' } }
+    ]
+  },
+  {
+    id: '024_provider_refunds',
+    version: '1.0.35',
+    description: 'Track idempotent Razorpay refunds and provider settlement state',
+    steps: [
+      { addColumn: { table: 'return_requests', column: 'provider_refund_id', definition: 'VARCHAR(80) DEFAULT NULL' } },
+      { addColumn: { table: 'return_requests', column: 'provider_refund_status', definition: 'VARCHAR(30) DEFAULT NULL' } },
+      { addColumn: { table: 'return_requests', column: 'refund_receipt', definition: 'VARCHAR(40) DEFAULT NULL' } },
+      { addIndex: { table: 'return_requests', name: 'idx_return_requests_refund_receipt', columns: '`refund_receipt`' } },
+      { addIndex: { table: 'return_requests', name: 'idx_return_requests_provider_refund', columns: '`provider_refund_id`' } }
+    ]
+  },
+  {
+    id: '025_cod_verification',
+    version: '1.0.36',
+    description: 'Track merchant confirmation of COD orders before packing',
+    steps: [
+      { addColumn: { table: 'orders', column: 'cod_verification_status', definition: "VARCHAR(20) NOT NULL DEFAULT 'not_required'" } },
+      { addColumn: { table: 'orders', column: 'cod_verified_at', definition: 'DATETIME DEFAULT NULL' } },
+      { addColumn: { table: 'orders', column: 'cod_verification_note', definition: 'VARCHAR(500) DEFAULT NULL' } },
+      "UPDATE orders SET cod_verification_status='pending' WHERE payment_method='cod' AND order_status<>'cancelled' AND cod_verification_status='not_required'",
+      { addIndex: { table: 'orders', name: 'idx_orders_store_cod_verification', columns: '`store_id`,`cod_verification_status`,`created_at`' } }
+    ]
+  },
+  {
+    id: '026_order_events',
+    version: '1.0.37',
+    description: 'Persist order status, payment, communication, and merchant note timeline events',
+    steps: [`CREATE TABLE IF NOT EXISTS \`order_events\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` BIGINT NOT NULL,
+      \`order_id\` BIGINT NOT NULL,
+      \`actor_id\` BIGINT DEFAULT NULL,
+      \`actor_name\` VARCHAR(150) DEFAULT NULL,
+      \`actor_type\` VARCHAR(20) NOT NULL DEFAULT 'system',
+      \`event_type\` VARCHAR(50) NOT NULL,
+      \`title\` VARCHAR(150) NOT NULL,
+      \`detail\` TEXT DEFAULT NULL,
+      \`metadata\` JSON DEFAULT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX \`idx_order_events_store_order_date\` (\`store_id\`,\`order_id\`,\`created_at\`)
+    ) ${TABLE_OPTS}`]
+  },
+  {
+    id: '027_order_fulfillment_assignment',
+    version: '1.0.38',
+    description: 'Assign fulfillment orders to active store staff',
+    steps: [
+      { addColumn: { table: 'orders', column: 'assigned_staff_id', definition: 'BIGINT DEFAULT NULL' } },
+      { addColumn: { table: 'orders', column: 'assigned_at', definition: 'DATETIME DEFAULT NULL' } },
+      { addColumn: { table: 'orders', column: 'assigned_by', definition: 'BIGINT DEFAULT NULL' } },
+      { addIndex: { table: 'orders', name: 'idx_orders_store_assigned_status', columns: '`store_id`,`assigned_staff_id`,`order_status`' } }
+    ]
+  },
+  {
+    id: '028_partial_fulfillments',
+    version: '1.0.39',
+    description: 'Track package-level partial shipments and delivery status',
+    steps: [`CREATE TABLE IF NOT EXISTS \`order_fulfillments\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` BIGINT NOT NULL,
+      \`order_id\` BIGINT NOT NULL,
+      \`package_number\` INT NOT NULL,
+      \`courier\` VARCHAR(100) DEFAULT NULL,
+      \`tracking_number\` VARCHAR(100) NOT NULL,
+      \`tracking_url\` TEXT DEFAULT NULL,
+      \`items\` JSON NOT NULL,
+      \`status\` VARCHAR(20) NOT NULL DEFAULT 'shipped',
+      \`shipped_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      \`delivered_at\` DATETIME DEFAULT NULL,
+      \`created_by\` BIGINT DEFAULT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY \`uq_order_fulfillment_package\` (\`order_id\`,\`package_number\`),
+      UNIQUE KEY \`uq_order_fulfillment_tracking\` (\`store_id\`,\`tracking_number\`),
+      INDEX \`idx_order_fulfillments_store_order\` (\`store_id\`,\`order_id\`,\`package_number\`)
+    ) ${TABLE_OPTS}`]
+  },
+  {
+    id: '029_fulfillment_exceptions',
+    version: '1.0.40',
+    description: 'Record delivery exceptions and merchant follow-up actions',
+    steps: [`CREATE TABLE IF NOT EXISTS \`fulfillment_exceptions\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` BIGINT NOT NULL,
+      \`order_id\` BIGINT NOT NULL,
+      \`fulfillment_id\` BIGINT NOT NULL,
+      \`event_type\` VARCHAR(40) NOT NULL,
+      \`action\` VARCHAR(40) NOT NULL,
+      \`note\` TEXT NOT NULL,
+      \`follow_up_at\` DATETIME DEFAULT NULL,
+      \`created_by\` BIGINT DEFAULT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX \`idx_fulfillment_exceptions_package\` (\`store_id\`,\`fulfillment_id\`,\`created_at\`)
+    ) ${TABLE_OPTS}`]
+  },
+  {
+    id: '030_actual_shipping_costs',
+    version: '1.0.41',
+    description: 'Track actual carrier costs by order and fulfillment package',
+    steps: [
+      'ALTER TABLE `orders` ADD COLUMN `actual_shipping_cost` DECIMAL(12,2) NULL',
+      'ALTER TABLE `order_fulfillments` ADD COLUMN `actual_shipping_cost` DECIMAL(12,2) NULL'
+    ]
+  },
+  {
+    id: '031_store_fulfillment_sla',
+    version: '1.0.42',
+    description: 'Configure per-store fulfillment target hours',
+    steps: ['ALTER TABLE `stores` ADD COLUMN `fulfillment_sla_hours` SMALLINT NOT NULL DEFAULT 24']
+  },
+  {
+    id: '032_store_fulfillment_warning',
+    version: '1.0.43',
+    description: 'Configure the warning stage before fulfillment SLA is overdue',
+    steps: ['ALTER TABLE `stores` ADD COLUMN `fulfillment_sla_warning_percent` SMALLINT NOT NULL DEFAULT 75']
+  },
+  {
+    id: '033_store_publish_history',
+    version: '1.0.44',
+    description: 'Keep immutable published storefront snapshots for rollback',
+    steps: [
+      { addColumn: { table: 'stores', column: 'published_snapshot', definition: 'JSON DEFAULT NULL' } },
+      { addColumn: { table: 'stores', column: 'published_at', definition: 'DATETIME DEFAULT NULL' } },
+      `CREATE TABLE IF NOT EXISTS \`store_publish_snapshots\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` BIGINT NOT NULL,
+      \`published_snapshot\` JSON NOT NULL,
+      \`published_by\` BIGINT DEFAULT NULL,
+      \`rollback_of\` BIGINT DEFAULT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX \`idx_store_publish_snapshots_store_created\` (\`store_id\`,\`created_at\`,\`id\`)
+    ) ${TABLE_OPTS}`,
+      'INSERT INTO `store_publish_snapshots` (`store_id`,`published_snapshot`,`created_at`) SELECT `id`,`published_snapshot`,COALESCE(`published_at`,CURRENT_TIMESTAMP) FROM `stores` WHERE `published_snapshot` IS NOT NULL'
+    ]
+  },
+  {
+    id: '034_product_gtin_barcode',
+    version: '1.0.45',
+    description: 'Store optional validated product GTIN barcodes',
+    steps: [{ addColumn: { table: 'products', column: 'barcode', definition: 'VARCHAR(14) DEFAULT NULL' } }]
+  },
+  {
+    id: '035_coupon_eligibility',
+    version: '1.0.46',
+    description: 'Scope coupon discounts to selected products or categories',
+    steps: [
+      { addColumn: { table: 'coupons', column: 'eligible_product_ids', definition: 'JSON DEFAULT NULL' } },
+      { addColumn: { table: 'coupons', column: 'eligible_category_ids', definition: 'JSON DEFAULT NULL' } }
+    ]
+  },
+  {
+    id: '036_fulfillment_hours',
+    version: '1.0.47',
+    description: 'Configure store timezone and weekly working hours for fulfillment SLA',
+    steps: [
+      { addColumn: { table: 'stores', column: 'fulfillment_timezone', definition: "VARCHAR(64) NOT NULL DEFAULT 'Asia/Kolkata'" } },
+      { addColumn: { table: 'stores', column: 'fulfillment_working_hours', definition: 'JSON DEFAULT NULL' } }
+    ]
+  },
+  {
+    id: '037_customer_whatsapp_optout',
+    version: '1.0.48',
+    description: 'Let customers opt out of WhatsApp order updates',
+    steps: [`CREATE TABLE IF NOT EXISTS \`customer_contact_preferences\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` BIGINT NOT NULL,
+      \`phone_digits\` VARCHAR(20) NOT NULL,
+      \`whatsapp_updates\` TINYINT(1) NOT NULL DEFAULT 1,
+      \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY \`uq_customer_contact_pref\` (\`store_id\`,\`phone_digits\`)
+    ) ${TABLE_OPTS}`]
+  },
+  {
+    id: '038_fulfillment_holidays',
+    version: '1.0.49',
+    description: 'Support split fulfillment shifts and store holidays',
+    steps: [{ addColumn: { table: 'stores', column: 'fulfillment_holidays', definition: 'JSON DEFAULT NULL' } }]
+  },
+  {
+    id: '039_customer_tags',
+    version: '1.0.50',
+    description: 'Store merchant-defined customer tags and CRM notes',
+    steps: [`CREATE TABLE IF NOT EXISTS \`customer_profiles\` (
+      \`store_id\` BIGINT NOT NULL,
+      \`customer_key\` VARCHAR(255) NOT NULL,
+      \`tags\` JSON DEFAULT NULL,
+      \`note\` TEXT,
+      \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (\`store_id\`,\`customer_key\`)
+    ) ${TABLE_OPTS}`]
+  },
+  {
+    id: '040_customer_segments',
+    version: '1.0.51',
+    description: 'Save reusable customer tag segments',
+    steps: [`CREATE TABLE IF NOT EXISTS \`customer_segments\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` BIGINT NOT NULL,
+      \`name\` VARCHAR(80) NOT NULL,
+      \`tags\` JSON DEFAULT NULL,
+      \`match_mode\` VARCHAR(8) NOT NULL DEFAULT 'any',
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY \`uq_customer_segment_name\` (\`store_id\`,\`name\`)
+    ) ${TABLE_OPTS}`]
+  },
+  {
+    id: '041_customer_address_book',
+    version: '1.0.52',
+    description: 'Save merchant-managed customer addresses',
+    steps: ['ALTER TABLE `customer_profiles` ADD COLUMN `address_book` JSON NULL']
+  },
+  {
+    id: '042_whatsapp_campaign_drafts',
+    version: '1.0.53',
+    description: 'Save WhatsApp campaign drafts for customer segments',
+    steps: [`CREATE TABLE IF NOT EXISTS \`whatsapp_campaign_drafts\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` BIGINT NOT NULL,
+      \`segment_id\` BIGINT NOT NULL,
+      \`name\` VARCHAR(100) NOT NULL,
+      \`message\` TEXT NOT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX \`idx_wa_campaign_store\` (\`store_id\`,\`updated_at\`)
+    ) ${TABLE_OPTS}`]
   }
 ];
 

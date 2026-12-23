@@ -16,11 +16,11 @@ const { templates, configFor, demoSnapshot } = require('../store-templates');
 const { scaffoldDefaultPages } = require('../services/defaultPages');
 
 // Public catalog used by the new merchant setup wizard.
-router.get('/templates', (_req, res) => res.json({ templates: templates.map(t => t.design ? { ...t, starter_fields: configFor(t).fields } : t) }));
+router.get('/templates', (_req, res) => res.json({ templates: templates.map(t => ({ ...t, starter_fields: configFor(t).fields })) }));
 
 // Rendered sample storefront for full-layout designs, shown as the wizard preview.
 router.get('/templates/:id/preview', (req, res) => {
-  const selected = templates.find(item => item.id === req.params.id && item.design);
+  const selected = templates.find(item => item.id === req.params.id);
   if (!selected) return res.status(404).send('Template preview not found');
   const snapshot = demoSnapshot(selected);
   const template = req.query.template === 'product' ? 'product' : 'home';
@@ -218,6 +218,7 @@ router.delete('/:id/pages/:pageId', auth, async (req, res) => {
 
 // Capture config, published pages, and active products atomically. Draft writes never touch this snapshot.
 router.post('/:id/publish', auth, async (req, res) => {
+  if(req.body?.preview_reviewed!==true)return res.status(400).json({error:'Review the current storefront preview before publishing'});
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -234,9 +235,57 @@ router.post('/:id/publish', auth, async (req, res) => {
       `UPDATE stores SET published_snapshot=$2::jsonb,status=CASE WHEN status='live' THEN 'live' ELSE 'published' END,published_at=NOW(),updated_at=NOW() WHERE id=$1 RETURNING id,slug,status,published_at`,
       [store.id,JSON.stringify(snapshot)]
     );
+    const { rows: [version] } = await client.query('INSERT INTO store_publish_snapshots(store_id,published_snapshot,published_by) VALUES($1,$2::jsonb,$3) RETURNING id,created_at', [store.id,JSON.stringify(snapshot),req.user.id]);
     await client.query('COMMIT');
-    res.json({ store:updated.rows[0], published_snapshot:snapshot });
+    res.json({ store:updated.rows[0], published_snapshot:snapshot, snapshot_id:version.id });
   } catch (e) { await client.query('ROLLBACK'); res.status(500).json({ error: e.message }); }
+  finally { client.release(); }
+});
+
+router.get('/:id/publish-history', auth, async (req,res) => {
+  try {
+    const own = await pool.query('SELECT id FROM stores WHERE id=$1 AND merchant_id=$2',[req.params.id,req.user.id]);
+    if (!own.rows.length) return res.status(404).json({ error: 'Store not found' });
+    const { rows } = await pool.query('SELECT id,created_at,rollback_of FROM store_publish_snapshots WHERE store_id=$1 ORDER BY created_at DESC,id DESC LIMIT 30',[req.params.id]);
+    res.json({ versions: rows });
+  } catch (e) { res.status(500).json({ error: 'Unable to load publish history' }); }
+});
+
+router.get('/:id/publish-history/:snapshotId/compare', auth, async (req,res) => {
+  try {
+    const own=await pool.query('SELECT id FROM stores WHERE id=$1 AND merchant_id=$2',[req.params.id,req.user.id]);
+    if(!own.rows.length)return res.status(404).json({error:'Store not found'});
+    const fromId=Number(req.params.snapshotId),toId=Number(req.query.with);
+    if(!Number.isSafeInteger(fromId)||!Number.isSafeInteger(toId)||fromId<1||toId<1||fromId===toId)return res.status(400).json({error:'Choose two different published versions'});
+    const {rows}=await pool.query('SELECT id,published_snapshot FROM store_publish_snapshots WHERE store_id=$1 AND id=ANY($2::bigint[])',[req.params.id,[fromId,toId]]);
+    if(rows.length!==2)return res.status(404).json({error:'One or both versions were not found for this store'});
+    const parse=value=>typeof value==='string'?JSON.parse(value):value,byId=new Map(rows.map(row=>[Number(row.id),parse(row.published_snapshot)]));
+    const older=byId.get(fromId),newer=byId.get(toId);
+    const itemKey=item=>String(item.id||item.slug||item.name||'');
+    const compareItems=(left,right)=>{const a=new Map((left||[]).map(item=>[itemKey(item),item])),b=new Map((right||[]).map(item=>[itemKey(item),item]));const added=[...b.keys()].filter(key=>!a.has(key)).map(key=>b.get(key).name||b.get(key).title||key);const removed=[...a.keys()].filter(key=>!b.has(key)).map(key=>a.get(key).name||a.get(key).title||key);const changed=[...a.keys()].filter(key=>b.has(key)&&JSON.stringify(a.get(key))!==JSON.stringify(b.get(key))).map(key=>b.get(key).name||b.get(key).title||key);return{added_count:added.length,removed_count:removed.length,changed_count:changed.length,added:added.slice(0,20),removed:removed.slice(0,20),changed:changed.slice(0,20)}};
+    const storeKeys=['store_name','tagline','hero_headline','hero_subtext','hero_cta_text','primary_colour','bg_colour','accent_colour','logo_url','custom_domain'];
+    const changedStoreFields=storeKeys.filter(key=>JSON.stringify(older.store?.[key]??null)!==JSON.stringify(newer.store?.[key]??null));
+    const themeChanged=JSON.stringify(older.theme_config||{})!==JSON.stringify(newer.theme_config||{});
+    res.json({from_version:fromId,to_version:toId,store_fields_changed:changedStoreFields,theme_changed:themeChanged,products:compareItems(older.products,newer.products),pages:compareItems(older.pages,newer.pages),categories:compareItems(older.categories,newer.categories)});
+  } catch(e) { res.status(500).json({error:'Unable to compare published versions'}); }
+});
+
+router.post('/:id/rollback/:snapshotId', auth, async (req,res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: [store] } = await client.query('SELECT id,status FROM stores WHERE id=$1 AND merchant_id=$2 FOR UPDATE',[req.params.id,req.user.id]);
+    if (!store) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Store not found' }); }
+    const { rows: [version] } = await client.query('SELECT id,published_snapshot FROM store_publish_snapshots WHERE id=$1 AND store_id=$2',[req.params.snapshotId,store.id]);
+    if (!version) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Published version not found' }); }
+    const snapshot = typeof version.published_snapshot === 'string' ? JSON.parse(version.published_snapshot) : version.published_snapshot;
+    snapshot.published_at = new Date().toISOString();
+    const { rows: [updated] } = await client.query(`UPDATE stores SET published_snapshot=$2::jsonb,status=CASE WHEN status='live' THEN 'live' ELSE 'published' END,published_at=NOW(),updated_at=NOW()
+      WHERE id=$1 RETURNING id,slug,status,published_at`,[store.id,JSON.stringify(snapshot)]);
+    const { rows: [rollback] } = await client.query('INSERT INTO store_publish_snapshots(store_id,published_snapshot,published_by,rollback_of) VALUES($1,$2::jsonb,$3,$4) RETURNING id,created_at',[store.id,JSON.stringify(snapshot),req.user.id,version.id]);
+    await client.query('COMMIT');
+    res.json({ store: updated, rollback_snapshot_id: rollback.id, rollback_of: Number(version.id), message: 'Published storefront restored from the selected version.' });
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); res.status(500).json({ error: 'Unable to restore published version' }); }
   finally { client.release(); }
 });
 
@@ -368,6 +417,7 @@ router.put('/:id/deployment-settings/:env', auth, async (req, res) => {
 
 // POST /api/stores/:id/publish-portal — publish snapshot, then build the selected environment's package
 router.post('/:id/publish-portal', auth, async (req, res) => {
+  if(req.body?.preview_reviewed!==true)return res.status(400).json({error:'Review the current storefront preview before publishing'});
   const env = deploySettings.normalizeEnv(req.body.env) || 'production';
   const client = await pool.connect();
   let committed = false, released = false;
