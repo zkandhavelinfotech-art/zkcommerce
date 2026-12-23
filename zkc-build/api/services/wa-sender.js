@@ -18,7 +18,8 @@ const KINDS = {
   care_alert: 'New order alert to customer care',
   low_stock: 'Low-stock alert to the merchant',
   order_shipped: 'Shipped / tracking update to the customer',
-  order_delivered: 'Delivered update to the customer'
+  order_delivered: 'Delivered update to the customer',
+  marketing_campaign: 'Marketing campaign (approved template required)'
 };
 
 function defaults() {
@@ -26,8 +27,8 @@ function defaults() {
     provider: 'zkwaconnect',
     zkwaconnect: { base_url: '', api_key: '', phone_number_id: '' },
     gupshup: { app_name: '', source_number: '', api_key: '' },
-    templates: Object.fromEntries(Object.keys(KINDS).map(k => [k, { name: '', language: 'en', variables: '' }])),
-    auto: { order_confirmation: true, care_alert: true, low_stock: true, order_shipped: true, order_delivered: true }
+    templates: Object.fromEntries(Object.keys(KINDS).map(k => [k, { name: '', language: 'en', variables: k==='marketing_campaign'?'{campaign_message}':'' }])),
+    auto: { order_confirmation: true, care_alert: true, low_stock: true, order_shipped: true, order_delivered: true, marketing_campaign: false }
   };
 }
 
@@ -125,7 +126,7 @@ async function sendGupshup(cfg, to, text, template, variables) {
  * Send one message and record it. Returns { status: 'sent' | 'pending' | 'failed', wa_link, error }.
  * kind: a KINDS key; text: the full rendered message; values: field values used for template variables.
  */
-async function send(storeId, { kind, to, text, order = null, store = {}, extra = {}, orderId = null, productId = null }) {
+async function send(storeId, { kind, to, text, order = null, store = {}, extra = {}, orderId = null, productId = null, force = false }) {
   const phone = orderMessages.cleanPhone(to);
   if (!phone) return { status: 'failed', error: 'No valid WhatsApp number' };
   const s = await loadSender(storeId);
@@ -134,10 +135,10 @@ async function send(storeId, { kind, to, text, order = null, store = {}, extra =
     ? template.variables.split('|').map(v => orderMessages.render(v.trim(), order, store, extra) || '-')
     : [];
   let result = { ok: false, error: 'Automatic sending is off (provider: none)' };
-  if (s.auto[kind] !== false && s.provider === 'zkwaconnect') result = await sendZkwaconnect(s.zkwaconnect, phone, text, template, variables).catch(e => ({ ok: false, error: e.message }));
-  else if (s.auto[kind] !== false && s.provider === 'gupshup') result = await sendGupshup(s.gupshup, phone, text, template, variables).catch(e => ({ ok: false, error: e.message }));
-  else if (s.auto[kind] === false) result = { ok: false, error: 'Automatic sending is off for this message type' };
-  const status = result.ok ? 'sent' : s.provider === 'none' || s.auto[kind] === false ? 'pending' : 'failed';
+  if ((force || s.auto[kind] !== false) && s.provider === 'zkwaconnect') result = await sendZkwaconnect(s.zkwaconnect, phone, text, template, variables).catch(e => ({ ok: false, error: e.message }));
+  else if ((force || s.auto[kind] !== false) && s.provider === 'gupshup') result = await sendGupshup(s.gupshup, phone, text, template, variables).catch(e => ({ ok: false, error: e.message }));
+  else if (s.auto[kind] === false && !force) result = { ok: false, error: 'Automatic sending is off for this message type' };
+  const status = result.ok ? 'sent' : s.provider === 'none' || (s.auto[kind] === false && !force) ? 'pending' : 'failed';
   const error = result.ok ? null : result.code === 'window_closed' ? 'Needs an approved template (customer has not messaged in 24 h). Set one in WhatsApp sender settings.' : result.error;
   const { rows: [row] } = await pool.query(
     'INSERT INTO whatsapp_outbox (store_id, kind, to_phone, message, provider, status, error, order_id, product_id, sent_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id',
@@ -146,6 +147,9 @@ async function send(storeId, { kind, to, text, order = null, store = {}, extra =
   if (!result.ok) console.warn(`[WhatsApp] ${kind} to +${phone} not sent automatically (${s.provider}): ${error}`);
   return { id: row.id, status, error, wa_link: orderMessages.waLink(phone, text) };
 }
+
+async function campaignReadiness(storeId){const s=await loadSender(storeId);const template=s.templates.marketing_campaign;const configured=s.provider==='zkwaconnect'?!!(s.zkwaconnect.base_url&&s.zkwaconnect.api_key):s.provider==='gupshup'?!!(decrypt(s.gupshup.api_key)||process.env.GUPSHUP_API_KEY):false;const variableConfigured=String(template?.variables||'').includes('{campaign_message}');return{ready:configured&&!!template?.name&&variableConfigured,provider:s.provider,template_required:true,template_configured:!!template?.name,provider_configured:configured,campaign_variable_configured:variableConfigured};}
+async function sendCampaign(storeId,{to,text}){const ready=await campaignReadiness(storeId);if(!ready.ready)return{status:'failed',error:ready.provider==='none'?'Select and configure a WhatsApp provider first':'Configure a provider and approved marketing_campaign template before sending'};return send(storeId,{kind:'marketing_campaign',to,text,extra:{campaign_message:text},force:true});}
 
 // ── Business events ──
 
@@ -159,6 +163,7 @@ function customerOptedIn(order) {
   return Boolean(address && [true, 1, '1', 'true'].includes(address.whatsapp_opt_in));
 }
 async function customerUpdatesAllowed(storeId,phone){const digits=String(phone||'').replace(/\D/g,'').slice(-15);if(!digits)return false;const {rows}=await pool.query('SELECT whatsapp_updates FROM customer_contact_preferences WHERE store_id=$1 AND phone_digits=$2 LIMIT 1',[storeId,digits]);return !rows.length||[true,1,'1'].includes(rows[0].whatsapp_updates)}
+async function customerMarketingAllowed(storeId,phone){const digits=String(phone||'').replace(/\D/g,'').slice(-15);if(!digits)return false;const {rows}=await pool.query('SELECT whatsapp_marketing FROM customer_contact_preferences WHERE store_id=$1 AND phone_digits=$2 LIMIT 1',[storeId,digits]);return rows.length&&[true,1,'1'].includes(rows[0].whatsapp_marketing)}
 
 /** New confirmed/paid order: confirmation to the customer + alert to customer care. Never throws. */
 async function notifyOrderConfirmed(storeId, order, store) {
@@ -212,4 +217,4 @@ async function markSent(storeId, id) {
   return rowCount > 0;
 }
 
-module.exports = { PROVIDERS, KINDS, loadSender, publicSender, saveSender, send, customerOptedIn, notifyOrderConfirmed, notifyShipment, notifyLowStock, outbox, markSent };
+module.exports = { PROVIDERS, KINDS, loadSender, publicSender, saveSender, send, sendCampaign, campaignReadiness, customerOptedIn, customerMarketingAllowed, notifyOrderConfirmed, notifyShipment, notifyLowStock, outbox, markSent };

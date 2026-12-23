@@ -763,6 +763,104 @@ const MIGRATIONS = [
       INDEX \`idx_wa_campaign_store\` (\`store_id\`,\`updated_at\`)
     ) ${TABLE_OPTS}`]
   }
+  ,{
+    id: '043_carrier_webhook_events',
+    description: 'Idempotent carrier status, NDR, RTO and cost event imports',
+    steps: [`CREATE TABLE IF NOT EXISTS \`carrier_webhook_events\` (
+      \`id\` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` INT NOT NULL,
+      \`event_id\` VARCHAR(160) NOT NULL,
+      \`awb\` VARCHAR(64) NOT NULL,
+      \`event_type\` VARCHAR(32) NOT NULL,
+      \`payload\` JSON NOT NULL,
+      \`received_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY \`uq_carrier_webhook_event\` (\`store_id\`,\`event_id\`),
+      INDEX \`idx_carrier_webhook_awb\` (\`store_id\`,\`awb\`,\`received_at\`)
+    ) ${TABLE_OPTS}`,
+    { addColumn: { table: 'stores', column: 'shipping_webhook_secret', definition: 'TEXT NULL' } },
+    { addColumn: { table: 'order_fulfillments', column: 'actual_shipping_cost_source', definition: 'VARCHAR(16) NULL' } },
+    { addColumn: { table: 'orders', column: 'actual_shipping_cost_source', definition: 'VARCHAR(16) NULL' } }]
+  },
+  {
+    id: '044_catalog_accessibility_publish_approvals',
+    description: 'Independent staff publish approvals and structured catalog accessibility attributes',
+    steps: [`CREATE TABLE IF NOT EXISTS \`store_publish_requests\` (
+      \`id\` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` INT NOT NULL,
+      \`requested_by\` BIGINT NOT NULL,
+      \`status\` VARCHAR(16) NOT NULL DEFAULT 'pending',
+      \`snapshot\` JSON NOT NULL,
+      \`reviewed_by\` BIGINT NULL,
+      \`reviewed_at\` DATETIME NULL,
+      \`review_note\` TEXT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX \`idx_store_publish_requests_pending\` (\`store_id\`,\`status\`,\`created_at\`)
+    ) ${TABLE_OPTS}`,
+    { addColumn: { table: 'categories', column: 'attribute_schema', definition: "JSON NOT NULL DEFAULT ('[]')" } },
+    { addColumn: { table: 'products', column: 'attributes', definition: "JSON NOT NULL DEFAULT ('{}')" } },
+    { addColumn: { table: 'products', column: 'image_alt', definition: "JSON NOT NULL DEFAULT ('[]')" } }]
+  },
+  {
+    id: '045_whatsapp_campaign_delivery_reporting',
+    description: 'Explicit WhatsApp marketing consent and campaign recipient delivery reporting',
+    steps: [`CREATE TABLE IF NOT EXISTS \`whatsapp_campaign_deliveries\` (
+      \`id\` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      \`store_id\` INT NOT NULL,
+      \`campaign_id\` BIGINT NOT NULL,
+      \`customer_key\` VARCHAR(300) NOT NULL,
+      \`phone_digits\` VARCHAR(20) NULL,
+      \`consent_status\` VARCHAR(24) NOT NULL,
+      \`status\` VARCHAR(20) NOT NULL,
+      \`outbox_id\` BIGINT NULL,
+      \`error\` TEXT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY \`uq_wa_campaign_customer\` (\`campaign_id\`,\`customer_key\`),
+      INDEX \`idx_wa_campaign_report\` (\`store_id\`,\`campaign_id\`,\`status\`)
+    ) ${TABLE_OPTS}`,
+    { addColumn: { table: 'whatsapp_campaign_drafts', column: 'status', definition: "VARCHAR(20) NOT NULL DEFAULT 'draft'" } },
+    { addColumn: { table: 'whatsapp_campaign_drafts', column: 'started_at', definition: 'DATETIME NULL' } },
+    { addColumn: { table: 'whatsapp_campaign_drafts', column: 'completed_at', definition: 'DATETIME NULL' } },
+    { addColumn: { table: 'customer_contact_preferences', column: 'whatsapp_marketing', definition: 'TINYINT(1) NOT NULL DEFAULT 0' } }]
+  },
+  {
+    id: '046_support_cases_and_whatsapp_replies',
+    version: '1.0.46',
+    description: 'Platform support case management and inbound WhatsApp reply inbox',
+    steps: [`CREATE TABLE IF NOT EXISTS \`support_cases\` (
+      \`id\` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, \`store_id\` BIGINT NULL,
+      \`created_by\` BIGINT NULL, \`subject\` VARCHAR(200) NOT NULL, \`description\` TEXT NOT NULL,
+      \`priority\` VARCHAR(16) NOT NULL DEFAULT 'normal', \`status\` VARCHAR(20) NOT NULL DEFAULT 'open',
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX \`idx_support_cases_platform\` (\`status\`,\`priority\`,\`updated_at\`)
+    ) ${TABLE_OPTS}`,
+    `CREATE TABLE IF NOT EXISTS \`support_case_messages\` (
+      \`id\` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, \`case_id\` BIGINT NOT NULL,
+      \`actor_role\` VARCHAR(20) NOT NULL, \`actor_id\` BIGINT NULL, \`message\` TEXT NOT NULL,
+      \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX \`idx_support_case_messages\` (\`case_id\`,\`created_at\`)
+    ) ${TABLE_OPTS}`,
+    `CREATE TABLE IF NOT EXISTS \`whatsapp_inbound_messages\` (
+      \`id\` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, \`store_id\` BIGINT NOT NULL,
+      \`provider_message_id\` VARCHAR(200) NOT NULL, \`from_phone\` VARCHAR(30) NOT NULL, \`message\` TEXT NOT NULL,
+      \`received_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, \`inbox_status\` VARCHAR(20) NOT NULL DEFAULT 'unread',
+      UNIQUE KEY \`uq_wa_inbound_message\` (\`provider_message_id\`), INDEX \`idx_wa_inbound_store_date\` (\`store_id\`,\`inbox_status\`,\`received_at\`)
+    ) ${TABLE_OPTS}`]
+  },
+  {
+    id: '047_saas_subscription_invoices',
+    version: '1.0.47',
+    description: 'Merchant SaaS plan payment links, invoice ledger and recovery state',
+    steps: [`CREATE TABLE IF NOT EXISTS \`saas_invoices\` (
+      \`id\` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, \`store_id\` BIGINT NOT NULL,
+      \`plan_code\` VARCHAR(30) NOT NULL, \`amount\` DECIMAL(10,2) NOT NULL, \`currency\` VARCHAR(3) NOT NULL DEFAULT 'INR',
+      \`status\` VARCHAR(20) NOT NULL DEFAULT 'pending', \`period_key\` VARCHAR(80) NOT NULL,
+      \`payment_link_id\` VARCHAR(100) NULL, \`payment_url\` TEXT NULL, \`payment_id\` VARCHAR(100) NULL,
+      \`due_at\` DATETIME NOT NULL, \`paid_at\` DATETIME NULL, \`recovery_attempts\` INT NOT NULL DEFAULT 0,
+      \`last_recovery_at\` DATETIME NULL, \`created_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY \`uq_saas_invoice_period\` (\`store_id\`,\`period_key\`), INDEX \`idx_saas_invoice_recovery\` (\`status\`,\`due_at\`,\`last_recovery_at\`)
+    ) ${TABLE_OPTS}`]
+  }
 ];
 
 const SCHEMA_TABLE_SQL = `CREATE TABLE IF NOT EXISTS \`schema_migrations\` (

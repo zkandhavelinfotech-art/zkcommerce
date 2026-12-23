@@ -44,6 +44,30 @@ async function categoryForStore(categoryId, storeId) {
   return rowCount ? id : false;
 }
 
+async function categoryAttributes(categoryId, value, storeId) {
+  const attributes=value===undefined||value===null?{}:value;
+  if(!attributes||typeof attributes!=='object'||Array.isArray(attributes))throw Object.assign(new Error('Product attributes must be an object'),{status:400});
+  if(!categoryId)return Object.keys(attributes).length?(()=>{throw Object.assign(new Error('Choose a category before adding category-specific attributes'),{status:400});})():{};
+  const {rows:[category]}=await pool.query('SELECT attribute_schema FROM categories WHERE id=$1 AND store_id=$2',[categoryId,storeId]);
+  if(!category)throw Object.assign(new Error('Category does not belong to this store'),{status:400});
+  const schema=Array.isArray(category.attribute_schema)?category.attribute_schema:(typeof category.attribute_schema==='string'?JSON.parse(category.attribute_schema||'[]'):[]);
+  const allowed=new Set(schema.map(field=>field.key));
+  for(const key of Object.keys(attributes))if(!allowed.has(key))throw Object.assign(new Error(`Attribute "${key}" is not defined for this category`),{status:400});
+  const result={};
+  for(const field of schema){const raw=attributes[field.key];if((raw===undefined||raw===null||raw==='')&&field.required)throw Object.assign(new Error(`${field.label} is required`),{status:400});if(raw===undefined||raw===null||raw==='')continue;
+    if(field.type==='number'){const n=Number(raw);if(!Number.isFinite(n))throw Object.assign(new Error(`${field.label} must be a number`),{status:400});result[field.key]=n;}
+    else if(field.type==='boolean'){if(raw!==true&&raw!==false&&raw!=='true'&&raw!=='false')throw Object.assign(new Error(`${field.label} must be true or false`),{status:400});result[field.key]=raw===true||raw==='true';}
+    else {const text=String(raw).trim().slice(0,500);if(field.type==='select'&&!(field.options||[]).includes(text))throw Object.assign(new Error(`Choose a valid ${field.label}`),{status:400});result[field.key]=text;}
+  }
+  return result;
+}
+
+function normalizeImageAlt(images, imageAlt) {
+  const urls=Array.isArray(images)?images:[];
+  const values=Array.isArray(imageAlt)?imageAlt:(typeof imageAlt==='string'?imageAlt.split(/\r?\n/):[]);
+  return urls.map((image,index)=>String(values[index]||'').trim().slice(0,250));
+}
+
 async function assertUniqueCatalogSkus(storeId, values, excludeProductId = null) {
   const skus = values.map(value => String(value || '').trim().slice(0,80)).filter(Boolean);
   const normalized = skus.map(value => value.toLowerCase());
@@ -137,7 +161,7 @@ router.post('/bulk-update', auth, async (req,res) => {
 router.get('/quality', auth, async (req,res) => {
   try {
     const store = await ownedStore(req); if (!store) return res.status(404).json({ error: 'Store not found' });
-    const { rows } = await pool.query(`SELECT id,name,sku,barcode,description,images,variants,category_id,price,compare_price,quantity,active FROM products WHERE store_id=$1 ORDER BY name,id LIMIT 10000`,[store.id]);
+    const { rows } = await pool.query(`SELECT id,name,sku,barcode,description,images,image_alt,attributes,variants,category_id,price,compare_price,quantity,active FROM products WHERE store_id=$1 ORDER BY name,id LIMIT 10000`,[store.id]);
     const { rows: [duplicates] } = await pool.query(`WITH catalog_skus AS (
         SELECT trim(p.sku) AS sku FROM products p WHERE p.store_id=$1 AND NULLIF(trim(p.sku),'') IS NOT NULL
         UNION ALL
@@ -153,6 +177,8 @@ router.get('/quality', auth, async (req,res) => {
       const variants=Array.isArray(product.variants)?product.variants:(typeof product.variants==='string'?(()=>{try{return JSON.parse(product.variants)}catch(_){return []}})():[]);
       if(!images.length)issues.push('Add a product image');
       else if(images.some(image=>!String(typeof image==='string'?image:(image?.url||image?.src||'')).trim()))issues.push('Remove or replace an empty image entry');
+      const alt=Array.isArray(product.image_alt)?product.image_alt:(typeof product.image_alt==='string'?(()=>{try{return JSON.parse(product.image_alt)}catch(_){return []}})():[]);
+      if(images.length&&alt.filter(value=>String(value||'').trim()).length<images.length)issues.push('Add descriptive alt text to every product image');
       if(!String(product.description||'').trim()||String(product.description).trim().length<40)issues.push('Add a detailed description (40+ characters)');
       if(!String(product.category_id||''))issues.push('Choose a category');
       if(!String(product.sku||'').trim()&&(!variants.length||variants.some(variant=>!String(variant.sku||'').trim())))issues.push('Add a SKU to the product or each variant');
@@ -301,11 +327,13 @@ router.post('/', auth, async (req,res) => {
       name, sku, barcode, description, price, compare_price, images, variants, category_id,
       in_stock=true, active=true, featured=false, badge_text, ingredients,
       product_size, offer_text, user_instructions, benefits, additional_note,
-      quantity=100
+      quantity=100, attributes={}, image_alt=[]
     } = req.body;
     if(!name||price===undefined||Number(price)<0) return res.status(400).json({error:'name and a non-negative price are required'});
     const categoryId=await categoryForStore(category_id,store.id);
     if(categoryId===false) return res.status(400).json({error:'Category does not belong to this store'});
+    const normalizedAttributes=await categoryAttributes(categoryId,attributes,store.id);
+    const normalizedAlt=normalizeImageAlt(images,image_alt);
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+Date.now().toString(36);
     const parsedQty = quantity !== undefined && quantity !== null && !isNaN(Number(quantity)) ? Math.max(0, parseInt(quantity, 10)) : 100;
     let finalInStock = in_stock !== undefined ? (in_stock === true || in_stock === 'true') : (parsedQty > 0);
@@ -318,9 +346,9 @@ router.post('/', auth, async (req,res) => {
     const finalQty = fromVariants.quantity ?? parsedQty;
     if (fromVariants.quantity !== undefined) finalInStock = fromVariants.in_stock;
     const {rows} = await pool.query(
-      `INSERT INTO products (store_id,name,slug,sku,barcode,description,price,compare_price,images,variants,category_id,in_stock,active,featured,badge_text,ingredients,product_size,offer_text,user_instructions,benefits,additional_note,quantity,net_quantity_value,net_quantity_unit,low_stock_threshold,show_offer,unlisted)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING *`,
-      [store.id,name,slug,sku||null,normalizedBarcode,description||null,fromVariants.price ?? price,fromVariants.price !== undefined ? fromVariants.compare_price : (compare_price||null),JSON.stringify(images||[]),JSON.stringify(variantList),categoryId,finalInStock,active,featured,badge_text||null,ingredients||null,product_size||null,offer_text||null,user_instructions||null,benefits||null,additional_note||null,finalQty,net.value,net.unit,lowStockThreshold(req.body.low_stock_threshold),showOffer(req.body.show_offer),req.body.unlisted === true]
+      `INSERT INTO products (store_id,name,slug,sku,barcode,description,price,compare_price,images,variants,category_id,in_stock,active,featured,badge_text,ingredients,product_size,offer_text,user_instructions,benefits,additional_note,quantity,net_quantity_value,net_quantity_unit,low_stock_threshold,show_offer,unlisted,attributes,image_alt)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28::jsonb,$29::jsonb) RETURNING *`,
+      [store.id,name,slug,sku||null,normalizedBarcode,description||null,fromVariants.price ?? price,fromVariants.price !== undefined ? fromVariants.compare_price : (compare_price||null),JSON.stringify(images||[]),JSON.stringify(variantList),categoryId,finalInStock,active,featured,badge_text||null,ingredients||null,product_size||null,offer_text||null,user_instructions||null,benefits||null,additional_note||null,finalQty,net.value,net.unit,lowStockThreshold(req.body.low_stock_threshold),showOffer(req.body.show_offer),req.body.unlisted === true,JSON.stringify(normalizedAttributes),JSON.stringify(normalizedAlt)]
     );
     // New product → opening stock appears in the inventory history straight away.
     const opening = variantList.length ? variantList.filter(v => v.quantity > 0).map(v => [v.id, v.quantity]) : (finalQty > 0 ? [[null, finalQty]] : []);
@@ -348,9 +376,12 @@ router.put('/:id', auth, async (req,res) => {
 
     if(f.barcode!==undefined){const normalizedBarcode=normalizeBarcode(f.barcode);await assertUniqueBarcodes(store.id,[normalizedBarcode],req.params.id);}
 
+    const {rows:[currentProduct]}=await pool.query('SELECT category_id,attributes,images,image_alt FROM products WHERE id=$1 AND store_id=$2',[req.params.id,store.id]);
+    if(!currentProduct)return res.status(404).json({error:'Product not found'});
     const updates = [];
     const params = [];
     let idx = 1;
+    if(f.attributes!==undefined||f.category_id!==undefined){const nextCategory=f.category_id===undefined?currentProduct.category_id:await categoryForStore(f.category_id,store.id);if(nextCategory===false)return res.status(400).json({error:'Category does not belong to this store'});let attrs=f.attributes;if(attrs===undefined)attrs=typeof currentProduct.attributes==='string'?JSON.parse(currentProduct.attributes||'{}'):(currentProduct.attributes||{});const normalized=await categoryAttributes(nextCategory,attrs,store.id);updates.push(`attributes=$${idx++}::jsonb`);params.push(JSON.stringify(normalized));}
 
     let variantTotals = null;
     if (f.variants !== undefined) {
@@ -378,6 +409,7 @@ router.put('/:id', auth, async (req,res) => {
     if (f.price !== undefined) { updates.push(`price=$${idx++}`); params.push(f.price); }
     if (f.compare_price !== undefined) { updates.push(`compare_price=$${idx++}`); params.push(f.compare_price); }
     if (f.images !== undefined) { updates.push(`images=$${idx++}`); params.push(JSON.stringify(f.images || [])); }
+    if (f.image_alt !== undefined || f.images !== undefined) { const imageList=f.images===undefined?(Array.isArray(currentProduct.images)?currentProduct.images:JSON.parse(currentProduct.images||'[]')):(f.images||[]); const altList=normalizeImageAlt(imageList,f.image_alt===undefined?currentProduct.image_alt:f.image_alt); updates.push(`image_alt=$${idx++}::jsonb`); params.push(JSON.stringify(altList)); }
     if (f.quantity !== undefined && f.quantity !== null) {
       const qty = Math.max(0, parseInt(f.quantity, 10) || 0);
       updates.push(`quantity=$${idx++}`);

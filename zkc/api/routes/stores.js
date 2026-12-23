@@ -66,6 +66,10 @@ router.post('/setup', auth, async (req, res) => {
 // GET /api/stores  â€” merchant's own stores
 router.get('/', auth, async (req, res) => {
   try {
+    if(req.user.kind==='staff'){
+      const {rows}=await pool.query('SELECT s.*, (SELECT COUNT(*)::int FROM products p WHERE p.store_id=s.id AND p.active=true) AS product_count,(SELECT COUNT(*)::int FROM orders o WHERE o.store_id=s.id) AS order_count FROM stores s WHERE s.id=$1',[req.user.store_id]);
+      return res.json({stores:rows});
+    }
     const { rows } = await pool.query(
       `SELECT s.*,
         COUNT(DISTINCT p.id)::int AS product_count,
@@ -83,7 +87,7 @@ router.get('/', auth, async (req, res) => {
 // GET /api/stores/:id
 router.get('/:id', auth, async (req, res) => {
   try {
-    const { rows } = await pool.query('SELECT * FROM stores WHERE id=$1 AND merchant_id=$2', [req.params.id, req.user.id]);
+    const { rows } = req.user.kind==='staff' ? await pool.query('SELECT * FROM stores WHERE id=$1 AND id=$2',[req.params.id,req.user.store_id]) : await pool.query('SELECT * FROM stores WHERE id=$1 AND merchant_id=$2', [req.params.id, req.user.id]);
     if (!rows.length) return res.status(404).json({ error: 'Store not found' });
     res.json({ store: rows[0] });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -92,10 +96,10 @@ router.get('/:id', auth, async (req, res) => {
 // Builder bootstrap: store draft, products, and pages in one owned-store response.
 router.get('/:id/builder', auth, async (req, res) => {
   try {
-    const { rows: stores } = await pool.query('SELECT * FROM stores WHERE id=$1 AND merchant_id=$2', [req.params.id, req.user.id]);
+    const { rows: stores } = req.user.kind==='staff' ? await pool.query('SELECT * FROM stores WHERE id=$1 AND id=$2',[req.params.id,req.user.store_id]) : await pool.query('SELECT * FROM stores WHERE id=$1 AND merchant_id=$2', [req.params.id, req.user.id]);
     if (!stores.length) return res.status(404).json({ error: 'Store not found' });
     let [products, pages, categories] = await Promise.all([
-      pool.query('SELECT p.*,c.name AS category_name FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.store_id=$1 ORDER BY p.created_at DESC', [req.params.id]),
+      pool.query('SELECT p.*,c.name AS category_name,c.attribute_schema AS category_attribute_schema FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.store_id=$1 ORDER BY p.created_at DESC', [req.params.id]),
       pool.query('SELECT * FROM store_pages WHERE store_id=$1 ORDER BY sort_order,id', [req.params.id]),
       pool.query('SELECT * FROM categories WHERE store_id=$1 ORDER BY sort_order,name,id', [req.params.id])
     ]);
@@ -136,7 +140,7 @@ router.put('/:id/draft', auth, async (req, res) => {
       if (conflict.rows.length) return res.status(409).json({ error: 'Custom domain is already connected to another store' });
     }
     // Retain settings between Store Builder and Merchant Portal (both keep what the other saved)
-    const existingRes = await pool.query('SELECT theme_config FROM stores WHERE id=$1 AND merchant_id=$2', [req.params.id, req.user.id]);
+    const existingRes = req.user.kind==='staff' ? await pool.query('SELECT theme_config FROM stores WHERE id=$1 AND id=$2',[req.params.id,req.user.store_id]) : await pool.query('SELECT theme_config FROM stores WHERE id=$1 AND merchant_id=$2', [req.params.id, req.user.id]);
     if (!existingRes.rows.length) return res.status(404).json({ error: 'Store not found' });
     const existingConfig = existingRes.rows[0].theme_config || {};
     const finalThemeConfig = {
@@ -153,11 +157,11 @@ router.put('/:id/draft', auth, async (req, res) => {
        primary_colour=COALESCE($9,primary_colour),bg_colour=COALESCE($10,bg_colour),accent_colour=COALESCE($11,accent_colour),
        logo_url=COALESCE($12,logo_url),whatsapp_number=COALESCE($13,whatsapp_number),instagram_handle=COALESCE($14,instagram_handle),
        address=COALESCE($15,address),city=COALESCE($16,city),state=COALESCE($17,state),custom_domain=COALESCE($18,custom_domain),updated_at=NOW()
-       WHERE id=$1 AND merchant_id=$2 RETURNING id,store_name,slug,status,theme_config,updated_at`,
+       WHERE id=$1 AND (merchant_id=$2 OR ($19::boolean AND id=$20)) RETURNING id,store_name,slug,status,theme_config,updated_at`,
       [req.params.id, req.user.id, JSON.stringify(finalThemeConfig), fields.store_name, fields.tagline,
        fields.hero_headline, fields.hero_subtext, fields.hero_cta_text, fields.primary_colour,
        fields.bg_colour, fields.accent_colour, fields.logo_url, fields.whatsapp_number, fields.instagram_handle,
-       fields.address, fields.city, fields.state, fields.custom_domain]
+       fields.address, fields.city, fields.state, fields.custom_domain,req.user.kind==='staff',req.user.store_id]
     );
     if (!rows.length) return res.status(404).json({ error: 'Store not found' });
     res.json({ store: rows[0] });
@@ -216,8 +220,69 @@ router.delete('/:id/pages/:pageId', auth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+async function buildStoreSnapshot(db, store) {
+  const [products,pages,categories] = await Promise.all([
+    db.query('SELECT p.*,c.name AS category_name,c.image_url AS category_image,c.attribute_schema AS category_attribute_schema FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.store_id=$1 AND p.active=true ORDER BY p.featured DESC,p.created_at DESC',[store.id]),
+    db.query("SELECT * FROM store_pages WHERE store_id=$1 AND status='published' ORDER BY sort_order,id",[store.id]),
+    db.query("SELECT * FROM categories WHERE store_id=$1 ORDER BY sort_order,name,id",[store.id])
+  ]);
+  return { version:1,published_at:new Date().toISOString(),store:{store_name:store.store_name,slug:store.slug,custom_domain:store.custom_domain,tagline:store.tagline,hero_headline:store.hero_headline,hero_subtext:store.hero_subtext,hero_cta_text:store.hero_cta_text,primary_colour:store.primary_colour,bg_colour:store.bg_colour,accent_colour:store.accent_colour,logo_url:store.logo_url,whatsapp_number:store.whatsapp_number,instagram_handle:store.instagram_handle,address:store.address,city:store.city,state:store.state},theme_config:store.theme_config||{},products:products.rows,pages:pages.rows,categories:categories.rows };
+}
+
+// Staff publish requests capture a reviewed draft; a different owner identity must approve it.
+router.post('/:id/publish-requests', auth, async (req,res) => {
+  if (req.user.kind !== 'staff') return res.status(403).json({error:'Publish approval requests are for staff accounts.'});
+  if (req.body?.preview_reviewed !== true) return res.status(400).json({error:'Review the storefront preview before requesting publish approval'});
+  const client=await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const {rows:[store]}=await client.query('SELECT * FROM stores WHERE id=$1 AND id=$2 FOR UPDATE',[req.params.id,req.user.store_id]);
+    if(!store){await client.query('ROLLBACK');return res.status(404).json({error:'Store not found'});}
+    const snapshot=await buildStoreSnapshot(client,store);
+    const {rows:[request]}=await client.query("INSERT INTO store_publish_requests(store_id,requested_by,snapshot) VALUES($1,$2,$3::jsonb) RETURNING id,status,created_at",[store.id,req.user.id,JSON.stringify(snapshot)]);
+    await client.query('COMMIT');
+    res.status(201).json({request,message:'Publish approval requested from the store owner.'});
+  } catch(e){await client.query('ROLLBACK').catch(()=>{});res.status(500).json({error:'Unable to request publish approval'});} finally{client.release();}
+});
+
+router.get('/:id/publish-requests', auth, async (req,res) => {
+  if(req.user.kind==='staff'&&req.user.store_id!==Number(req.params.id))return res.status(404).json({error:'Store not found'});
+  const {rows:owned}=await pool.query('SELECT id FROM stores WHERE id=$1 AND merchant_id=$2',[req.params.id,req.user.id]);
+  if(req.user.kind!=='staff'&&!owned.length)return res.status(404).json({error:'Store not found'});
+  const {rows}=await pool.query(`SELECT r.id,r.status,r.created_at,r.reviewed_at,r.review_note,r.requested_by,s.name AS requested_by_name
+    FROM store_publish_requests r LEFT JOIN store_staff s ON s.id=r.requested_by AND s.store_id=r.store_id
+    WHERE r.store_id=$1 ORDER BY r.created_at DESC LIMIT 50`,[req.params.id]);
+  res.json({requests:rows});
+});
+
+router.post('/:id/publish-requests/:requestId/review', auth, async(req,res)=>{
+  if(req.user.kind==='staff')return res.status(403).json({error:'Only the store owner can approve a publish request.'});
+  const action=String(req.body.action||'');
+  if(!['approve','reject'].includes(action))return res.status(400).json({error:'Choose approve or reject'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const {rows:[store]}=await client.query('SELECT id FROM stores WHERE id=$1 AND merchant_id=$2 FOR UPDATE',[req.params.id,req.user.id]);
+    if(!store){await client.query('ROLLBACK');return res.status(404).json({error:'Store not found'});}
+    const {rows:[request]}=await client.query("SELECT * FROM store_publish_requests WHERE id=$1 AND store_id=$2 AND status='pending' FOR UPDATE",[req.params.requestId,store.id]);
+    if(!request){await client.query('ROLLBACK');return res.status(404).json({error:'Pending publish request not found'});}
+    if(String(request.requested_by)===String(req.user.id)){await client.query('ROLLBACK');return res.status(409).json({error:'A publish request must be reviewed by a different account.'});}
+    const snapshot=typeof request.snapshot==='string'?JSON.parse(request.snapshot):request.snapshot;
+    if(action==='approve'){
+      snapshot.published_at=new Date().toISOString();
+      await client.query("UPDATE stores SET published_snapshot=$2::jsonb,status=CASE WHEN status='live' THEN 'live' ELSE 'published' END,published_at=NOW(),updated_at=NOW() WHERE id=$1",[store.id,JSON.stringify(snapshot)]);
+      await client.query('INSERT INTO store_publish_snapshots(store_id,published_snapshot,published_by) VALUES($1,$2::jsonb,$3)',[store.id,JSON.stringify(snapshot),req.user.id]);
+    }
+    const note=String(req.body.note||'').trim().slice(0,1000)||null;
+    await client.query('UPDATE store_publish_requests SET status=$3,reviewed_by=$4,reviewed_at=NOW(),review_note=$5 WHERE id=$1 AND store_id=$2',[request.id,store.id,action==='approve'?'approved':'rejected',req.user.id,note]);
+    await client.query('COMMIT');
+    res.json({status:action==='approve'?'approved':'rejected',message:action==='approve'?'Staff changes approved and published.':'Publish request rejected.'});
+  }catch(e){await client.query('ROLLBACK').catch(()=>{});res.status(500).json({error:'Unable to review publish request'});}finally{client.release();}
+});
+
 // Capture config, published pages, and active products atomically. Draft writes never touch this snapshot.
 router.post('/:id/publish', auth, async (req, res) => {
+  if(req.user.kind==='staff')return res.status(403).json({error:'Staff must request independent publish approval.'});
   if(req.body?.preview_reviewed!==true)return res.status(400).json({error:'Review the current storefront preview before publishing'});
   const client = await pool.connect();
   try {
@@ -226,7 +291,7 @@ router.post('/:id/publish', auth, async (req, res) => {
     if (!rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Store not found' }); }
     const store = rows[0];
     const [products,pages,categories] = await Promise.all([
-      client.query('SELECT p.*,c.name AS category_name,c.image_url AS category_image FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.store_id=$1 AND p.active=true ORDER BY p.featured DESC,p.created_at DESC',[store.id]),
+      client.query('SELECT p.*,c.name AS category_name,c.image_url AS category_image,c.attribute_schema AS category_attribute_schema FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.store_id=$1 AND p.active=true ORDER BY p.featured DESC,p.created_at DESC',[store.id]),
       client.query("SELECT * FROM store_pages WHERE store_id=$1 AND status='published' ORDER BY sort_order,id",[store.id]),
       client.query("SELECT * FROM categories WHERE store_id=$1 ORDER BY sort_order,name,id",[store.id])
     ]);
@@ -271,6 +336,7 @@ router.get('/:id/publish-history/:snapshotId/compare', auth, async (req,res) => 
 });
 
 router.post('/:id/rollback/:snapshotId', auth, async (req,res) => {
+  if(req.user.kind==='staff')return res.status(403).json({error:'Only the store owner can restore a published version.'});
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -297,7 +363,7 @@ const sendError = (res, e) => res.status(e.status || 500).json({ error: e.messag
 
 async function loadPackageData(storeId, db = pool) {
   const [products, pages, categories, coupons, shippingRates] = await Promise.all([
-    db.query('SELECT p.*,c.name AS category_name,c.image_url AS category_image FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.store_id=$1 AND p.active=true ORDER BY p.featured DESC,p.created_at DESC', [storeId]),
+    db.query('SELECT p.*,c.name AS category_name,c.image_url AS category_image,c.attribute_schema AS category_attribute_schema FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.store_id=$1 AND p.active=true ORDER BY p.featured DESC,p.created_at DESC', [storeId]),
     db.query("SELECT * FROM store_pages WHERE store_id=$1 AND status='published' ORDER BY sort_order,id", [storeId]),
     db.query('SELECT * FROM categories WHERE store_id=$1 ORDER BY sort_order,name,id', [storeId]),
     db.query('SELECT * FROM coupons WHERE store_id=$1 ORDER BY id', [storeId]),
@@ -829,10 +895,10 @@ router.post('/:id/deploy-github', auth, async (req, res) => {
 
 router.get('/:id/preview', auth, async (req, res) => {
   try {
-    const { rows } = await pool.query('SELECT id,store_name,slug,custom_domain,tagline,hero_headline,hero_subtext,hero_cta_text,primary_colour,bg_colour,accent_colour,logo_url,whatsapp_number,instagram_handle,address,city,state,theme_config FROM stores WHERE id=$1 AND merchant_id=$2', [req.params.id,req.user.id]);
+    const { rows } = req.user.kind==='staff' ? await pool.query('SELECT id,store_name,slug,custom_domain,tagline,hero_headline,hero_subtext,hero_cta_text,primary_colour,bg_colour,accent_colour,logo_url,whatsapp_number,instagram_handle,address,city,state,theme_config FROM stores WHERE id=$1 AND id=$2',[req.params.id,req.user.store_id]) : await pool.query('SELECT id,store_name,slug,custom_domain,tagline,hero_headline,hero_subtext,hero_cta_text,primary_colour,bg_colour,accent_colour,logo_url,whatsapp_number,instagram_handle,address,city,state,theme_config FROM stores WHERE id=$1 AND merchant_id=$2', [req.params.id,req.user.id]);
     if (!rows.length) return res.status(404).json({ error: 'Store not found' });
     const [products,pages,categories] = await Promise.all([
-      pool.query('SELECT p.*,c.name AS category_name,c.image_url AS category_image FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.store_id=$1 AND p.active=true ORDER BY p.featured DESC,p.created_at DESC',[req.params.id]),
+      pool.query('SELECT p.*,c.name AS category_name,c.image_url AS category_image,c.attribute_schema AS category_attribute_schema FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.store_id=$1 AND p.active=true ORDER BY p.featured DESC,p.created_at DESC',[req.params.id]),
       pool.query('SELECT * FROM store_pages WHERE store_id=$1 ORDER BY sort_order,id',[req.params.id]),
       pool.query('SELECT * FROM categories WHERE store_id=$1 ORDER BY sort_order,name,id',[req.params.id])
     ]);

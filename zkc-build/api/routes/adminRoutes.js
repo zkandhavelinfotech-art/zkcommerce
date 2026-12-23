@@ -3,6 +3,14 @@ const pool      = require('../db');
 const adminAuth = require('../middleware/adminAuth');
 const { renderStore } = require('../store-renderer');
 
+router.get('/support/cases',adminAuth,async(req,res)=>{
+  try{const status=String(req.query.status||'').trim(),q=String(req.query.q||'').trim().slice(0,120);if(status&&!['open','in_progress','waiting','resolved','closed'].includes(status))return res.status(400).json({error:'Invalid status'});const {rows}=await pool.query(`SELECT c.*,s.store_name,m.name AS merchant_name,m.email AS merchant_email,(SELECT COUNT(*) FROM support_case_messages x WHERE x.case_id=c.id)::int AS reply_count FROM support_cases c LEFT JOIN stores s ON s.id=c.store_id LEFT JOIN merchants m ON m.id=s.merchant_id WHERE ($1='' OR c.status=$1) AND ($2='' OR c.subject ILIKE $3 OR c.description ILIKE $3 OR s.store_name ILIKE $3 OR m.email ILIKE $3) ORDER BY CASE c.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,c.updated_at DESC LIMIT 200`,[status,q,'%'+q+'%']);res.json({cases:rows});}catch(e){res.status(500).json({error:'Unable to load support cases'});}
+});
+
+router.get('/support/cases/:id/messages',adminAuth,async(req,res)=>{try{const {rows}=await pool.query('SELECT * FROM support_case_messages WHERE case_id=$1 ORDER BY created_at,id',[req.params.id]);res.json({messages:rows});}catch(e){res.status(500).json({error:'Unable to load case history'});}});
+router.post('/support/cases/:id/messages',adminAuth,async(req,res)=>{try{const message=String(req.body.message||'').trim().slice(0,5000);if(!message)return res.status(400).json({error:'Enter a reply'});const {rows:[c]}=await pool.query('SELECT id FROM support_cases WHERE id=$1',[req.params.id]);if(!c)return res.status(404).json({error:'Case not found'});const {rows}=await pool.query("INSERT INTO support_case_messages(case_id,actor_role,actor_id,message) VALUES($1,'admin',$2,$3) RETURNING *",[c.id,req.user.id||null,message]);await pool.query("UPDATE support_cases SET status='in_progress',updated_at=NOW() WHERE id=$1",[c.id]);res.status(201).json({message:rows[0]});}catch(e){res.status(500).json({error:'Unable to save reply'});}});
+router.patch('/support/cases/:id',adminAuth,async(req,res)=>{try{const status=String(req.body.status||'');if(!['open','in_progress','waiting','resolved','closed'].includes(status))return res.status(400).json({error:'Invalid case status'});const {rows}=await pool.query('UPDATE support_cases SET status=$1,updated_at=NOW() WHERE id=$2 RETURNING *',[status,req.params.id]);if(!rows.length)return res.status(404).json({error:'Case not found'});res.json({case:rows[0]});}catch(e){res.status(500).json({error:'Unable to update case'});}});
+
 // GET /api/admin/stores?status=draft|published|live
 router.get('/stores', adminAuth, async (req, res) => {
   try {

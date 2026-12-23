@@ -66,15 +66,13 @@ tr.sel td{background:var(--brand-soft)}td.addr{max-width:260px}.muted{color:var(
       <a class="btn primary" id="ekartPortal" href="https://app.elite.ekartlogistics.in/ship/forward" target="_blank" rel="noopener" style="background:#0284c7;color:#fff;border-color:#0284c7" title="Open Ekart Forward Shipments list">🌐 Ekart Forward Shipments ↗</a>
       <a class="btn" id="ekartTrack" href="https://ekartlogistics.com/ekartlogistics-web/" target="_blank" rel="noopener">🔍 EKart Track Order ↗</a>
     </div>
-    <p class="muted" style="margin:10px 0 0" id="modeNote">Orders booked via API are automatically packaged with active AWBs and appear in Ekart under <b>Ship → Forward</b> (<a href="https://app.elite.ekartlogistics.in/ship/forward" target="_blank" style="color:var(--brand);font-weight:600">/ship/forward</a>) with status <i>Consignment Manifested / Order Placed</i> under warehouse <b>Smeram Primary Hub</b>. They bypass the manual Ekart <code>/orders/OPEN</code> and <code>/packaging</code> queues because packaging &amp; AWB generation are already completed here.</p>
+    <p class="muted" style="margin:10px 0 0" id="modeNote">Carrier API booking and pull sync are not connected. Book on the carrier portal, then save the AWB. Signed carrier events can update status, NDR/RTO and INR cost.</p>
   </div>
   <div class="card">
     <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap">
       <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="selAll"> Select all</label>
       <button class="btn blue" id="printBtn">🖨 Print labels (4×6)</button>
       <button class="btn" id="printManifestBtn" style="background:#7c3aed;color:#fff;border-color:#7c3aed;font-weight:700" title="Generate consolidated Ekart daily pickup manifest handover sheet for courier driver signature">📋 Print Pickup Manifest (PDF)</button>
-      <button class="btn primary" id="autoBookAllBtn" style="background:#059669;color:#fff;border-color:#059669" title="Book all unbooked ready orders with Ekart automatically">⚡ Auto-book with Ekart</button>
-      <button class="btn" id="syncStatusBtn" style="border-color:#0284c7;color:#0284c7;font-weight:600" title="Check live tracking and cancellation status of shipments in Ekart">🔄 Sync from Ekart</button>
       <button class="btn" id="holdSelBtn" style="border-color:#f59e0b;color:#b45309;font-weight:700" title="Put selected orders on hold and pause Ekart pickup">⏸ Put on Hold</button>
       <button class="btn" id="releaseHoldSelBtn" style="border-color:#10b981;color:#047857;font-weight:700" title="Mark selected orders ready and schedule Ekart pickup">▶ Ready / Book Ekart</button>
       <button class="btn" id="shipSelBtn">Mark selected shipped</button>
@@ -224,7 +222,7 @@ async function load() {
       }
     }
     document.getElementById('modeNote').textContent = data.settings.mode === 'api' && data.settings.api_ready
-      ? 'Ekart API connected: use “Book” to get the AWB automatically, or type one from the portal.'
+      ? 'Carrier API booking is not configured; book in the carrier portal and enter the AWB.'
       : 'Book each shipment on the Ekart portal, then type or scan its AWB below (Enter saves and moves to the next order).';
     selected = new Set([...selected].filter(id => data.orders.some(o => o.id === id)));
     render();
@@ -251,6 +249,8 @@ function render() {
         ${isHold ? `<span class="pill" style="background:#fef3c7;color:#92400e;border:1.5px solid #f59e0b;font-weight:700">⏸ On Hold</span>` : `<span class="pill ${esc(o.status)}">${esc(o.status)}</span>`}
         ${o.shipped_at ? `<div class="muted">Shipped ${new Date(o.shipped_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</div>` : ''}
         ${o.delivered_at ? `<div class="muted">Delivered ${new Date(o.delivered_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</div>` : ''}
+        ${o.latest_carrier_event ? `<div class="muted">Carrier update: ${esc(o.latest_carrier_event.toUpperCase())}</div>` : ''}
+        ${o.actual_shipping_cost != null ? `<div class="muted">Carrier cost: ${money(o.actual_shipping_cost)}</div>` : ''}
         <div class="muted" data-wa="${o.id}"></div>
       </td>
       <td style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -515,61 +515,6 @@ if (releaseHoldSelBtn) {
   };
 }
 
-const autoBookBtn = document.getElementById('autoBookAllBtn');
-if (autoBookBtn) {
-  autoBookBtn.onclick = async () => {
-    const unbooked = data.orders.filter(o => !o.tracking_number && o.status !== 'on_hold' && o.ekart_status !== 'On Hold' && ['confirmed', 'processing', 'new', 'paid'].includes(o.status));
-    if (!unbooked.length) return status('All ready orders already have an AWB (on-hold orders skipped).', 'var(--brand)');
-    autoBookBtn.disabled = true;
-    autoBookBtn.textContent = 'Booking…';
-    status(`Booking ${unbooked.length} order(s) with Ekart…`, '#475569');
-    let booked = 0;
-    let lastErr = '';
-    for (const o of unbooked) {
-      try {
-        const d = await api('/shipments/orders/' + o.id + '/book', { method: 'POST' });
-        Object.assign(o, d.order || { tracking_number: d.tracking_id, courier: 'Ekart Logistics', tracking_url: 'https://app.elite.ekartlogistics.in/track/' + d.tracking_id });
-        selected.add(o.id);
-        booked++;
-      } catch (err) {
-        lastErr = err.message || 'Booking failed';
-        console.error('Ekart booking error:', err);
-      }
-    }
-    autoBookBtn.disabled = false;
-    autoBookBtn.textContent = '⚡ Auto-book with Ekart';
-    render();
-    if (booked === unbooked.length) {
-      status(`✓ All ${booked} order(s) booked with Ekart!`, 'var(--brand)');
-    } else if (booked > 0) {
-      status(`⚠️ Booked ${booked} of ${unbooked.length} order(s). Failed: ${lastErr}`, 'var(--warn)');
-    } else {
-      status(`❌ Ekart booking failed: ${lastErr}`, 'var(--err)');
-    }
-  };
-}
-const syncStatusBtn = document.getElementById('syncStatusBtn');
-if (syncStatusBtn) {
-  syncStatusBtn.onclick = async () => {
-    syncStatusBtn.disabled = true;
-    syncStatusBtn.textContent = 'Syncing status…';
-    status('Checking live status from Ekart…', '#475569');
-    try {
-      const res = await api('/shipments/orders/sync-status', { method: 'POST' });
-      await load();
-      if (res.updated_count > 0) {
-        status(`✓ Synced from Ekart: ${res.updated_count} order(s) updated!`, 'var(--brand)');
-      } else {
-        status(`✓ Synced: checked ${res.checked_count || 0} shipment(s) with Ekart. All up-to-date!`, 'var(--brand)');
-      }
-    } catch (e) {
-      status('❌ Sync failed: ' + e.message, 'var(--err)');
-    } finally {
-      syncStatusBtn.disabled = false;
-      syncStatusBtn.textContent = '🔄 Sync from Ekart';
-    }
-  };
-}
 document.getElementById('selAll').onchange = e => { selected = new Set(e.target.checked ? data.orders.map(o => o.id) : []); render(); };
 document.getElementById('shipSelBtn').onclick = () => {
   const ids = data.orders.filter(o => selected.has(o.id) && o.tracking_number && ['confirmed', 'processing'].includes(o.status)).map(o => o.id);

@@ -3,6 +3,7 @@
 // The API adapter below has the same shape the real integration will need; it stays switched off until credentials exist.
 const pool = require('../db');
 const { encrypt, decrypt } = require('./deployment-settings');
+const crypto = require('crypto');
 
 const MODES = ['manual', 'api'];
 const DEFAULT_TRACKING = 'https://app.elite.ekartlogistics.in/track/{awb}';
@@ -18,16 +19,16 @@ const badRequest = msg => Object.assign(new Error(msg), { status: 400 });
 
 function defaults() {
   return {
-    enabled: true,
-    mode: 'api',
+    enabled: false,
+    mode: 'manual',
     courier_name: 'Ekart Logistics',
     tracking_url_template: DEFAULT_TRACKING,
     api: {
       base_url: 'https://app.elite.ekartlogistics.in',
-      client_id: 'EKART_6ad49aef2206ede3ee46d222',
-      merchant_code: 'SMERAMx',
+      client_id: '',
+      merchant_code: '',
       api_key: '',
-      username: 'EKART_6ad49aef2206ede3ee46d222',
+      username: '',
       password: ''
     }
   };
@@ -42,7 +43,7 @@ async function settingsFor(storeId, db = pool) {
 
 /** Settings as the dashboard sees them: the API key is never sent back, only whether one is saved. */
 function publicSettings(s) {
-  const { api_key, ...api } = s.api || {};
+  const { api_key, password, ...api } = s.api || {};
   return { ...s, api: { ...api, has_api_key: !!api_key }, api_ready: ekartApi.ready(s), modes: MODES, default_tracking_url: DEFAULT_TRACKING };
 }
 
@@ -60,11 +61,11 @@ async function saveSettings(storeId, body) {
     s.tracking_url_template = t || DEFAULT_TRACKING;
   }
   if (body.api) {
-    for (const k of ['base_url', 'client_id', 'merchant_code']) if (body.api[k] !== undefined) s.api[k] = String(body.api[k]).trim().slice(0, 200);
+    for (const k of ['base_url', 'client_id', 'merchant_code', 'username']) if (body.api[k] !== undefined) s.api[k] = String(body.api[k]).trim().slice(0, 200);
     if (body.api.api_key) s.api.api_key = encrypt(String(body.api.api_key).trim());
     if (body.api.clear_api_key) s.api.api_key = '';
   }
-  if (s.mode === 'api' && !ekartApi.ready(s)) throw badRequest('Ekart API mode needs the base URL, client ID and API key. Keep "Manual AWB" until Ekart gives API access.');
+  if (s.mode === 'api') throw Object.assign(new Error('Automated carrier booking is not enabled until the carrier onboarding API specification is configured.'), { status: 501 });
   await pool.query('UPDATE stores SET shipping_settings=$2::jsonb WHERE id=$1', [storeId, JSON.stringify(s)]);
   return s;
 }
@@ -107,7 +108,8 @@ async function listShipments(storeId, { stage = 'ready', from, to } = {}) {
   }
   const { rows } = await pool.query(
     `SELECT o.id, o.order_number, o.customer_name, o.customer_phone, o.shipping_address, o.items, o.total_amount, o.payment_method,
-            o.payment_status, o.status, o.tracking_number, o.courier, o.tracking_url, o.shipped_at, o.delivered_at, o.created_at
+            o.payment_status, o.status, o.tracking_number, o.courier, o.tracking_url, o.shipped_at, o.delivered_at, o.created_at, o.actual_shipping_cost,
+            (SELECT event_type FROM carrier_webhook_events e WHERE e.store_id=o.store_id AND e.awb=o.tracking_number ORDER BY e.received_at DESC LIMIT 1) AS latest_carrier_event
        FROM orders o WHERE o.store_id=$1 AND (o.status = ANY($2) OR (o.payment_status = 'paid' AND o.status NOT IN ('cancelled', 'delivered', 'shipped'))) ${range}
       ORDER BY o.created_at ASC LIMIT 1000`, params);
   return rows;
@@ -116,7 +118,7 @@ async function listShipments(storeId, { stage = 'ready', from, to } = {}) {
 // ── Ekart API adapter (OpenAPI 3.1.0 Spec Aligned) ──
 const ekartApi = {
   ready(s) {
-    return !!(s && s.api && (s.api.api_key || s.api.password || s.api.client_id));
+    return !!(s && s.api && s.api.base_url && s.api.client_id && s.api.merchant_code && (s.api.api_key || s.api.password));
   },
   normalizeBaseUrl(url) {
     const u = String(url || 'https://app.elite.ekartlogistics.in').trim().replace(/\/api\/?$/i, '');
@@ -124,11 +126,11 @@ const ekartApi = {
   },
   async getToken(s) {
     const apiKey = s.api.api_key ? decrypt(s.api.api_key) : '';
-    const username = s.api.username || s.api.client_id || 'EKART_6ad49aef2206ede3ee46d222';
+    const username = s.api.username || s.api.client_id || '';
     const password = s.api.password || apiKey || '';
-    if (apiKey && (!username || !password)) return apiKey;
+    if (!this.ready(s)) throw badRequest('Carrier API credentials are incomplete.');
     const base = this.normalizeBaseUrl(s.api.base_url);
-    const clientId = s.api.client_id || 'EKART_6ad49aef2206ede3ee46d222';
+    const clientId = s.api.client_id;
     try {
       const r = await fetch(`${base}/integrations/v2/auth/token/${encodeURIComponent(clientId)}`, {
         method: 'POST',
@@ -138,16 +140,15 @@ const ekartApi = {
       });
       const data = await r.json().catch(() => ({}));
       if (r.ok && data.access_token) return data.access_token;
-      if (apiKey) return apiKey;
       throw new Error(data.remark || data.message || data.error || `HTTP ${r.status}`);
     } catch (e) {
-      if (apiKey) return apiKey;
       throw e;
     }
   },
   /** Book a forward shipment via PUT /api/v1/package/create matching Ekart OpenAPI 3.1 spec */
   async createShipment(s, order, store) {
-    if (s.mode !== 'api') throw Object.assign(new Error('Ekart API mode is not enabled.'), { status: 400 });
+    throw Object.assign(new Error('Automated carrier booking is unavailable until the carrier-specific onboarding API specification has been configured. Book on the carrier portal and save the AWB manually.'), { status: 501 });
+    /* Kept as a reference only; do not send this unverified payload to a live carrier.
     const token = await this.getToken(s);
     const base = this.normalizeBaseUrl(s.api.base_url);
 
@@ -161,26 +162,30 @@ const ekartApi = {
     const taxable = Math.max(1, Math.round((total - gst) * 100) / 100);
     const isCod = order.payment_method === 'cod';
 
-    const custPhone = String(order.customer_phone || '').replace(/\D/g, '').slice(-10) || '9876543210';
-    const custPin = String(order.pincode || a.pincode || '641001').replace(/\D/g, '').slice(0, 6) || '641001';
-    const storePin = String(store.pincode || '641002').replace(/\D/g, '').slice(0, 6) || '641002';
-    const storePhone = String(store.whatsapp_number || '9840012345').replace(/\D/g, '').slice(-10) || '9840012345';
+    const custPhone = String(order.customer_phone || '').replace(/\D/g, '').slice(-10);
+    const custPin = String(order.pincode || a.pincode || '').replace(/\D/g, '').slice(0, 6);
+    const storePin = String(store.pincode || '').replace(/\D/g, '').slice(0, 6);
+    const storePhone = String(store.whatsapp_number || '').replace(/\D/g, '').slice(-10);
+    const dropAddress = [a.line1 || a.address || (typeof order.shipping_address === 'string' ? '' : ''), a.line2].filter(Boolean).join(', ');
+    if (!order.order_number || !order.customer_name || custPhone.length !== 10 || !dropAddress || custPin.length !== 6 || !a.city || !a.state || !store.store_name || !store.address || storePin.length !== 6 || storePhone.length !== 10) {
+      throw badRequest('Shipment booking needs complete customer and pickup address, 10 digit phone, and 6 digit PIN details.');
+    }
 
     const payload = {
-      seller_name: store.store_name || 'Smeram Industries',
-      seller_address: store.address || '61-A, V.C.V Layout, RS Puram',
-      seller_gst_tin: store.gst_number || '33DVRPR1801M1Z6',
+      seller_name: store.store_name,
+      seller_address: store.address,
+      seller_gst_tin: store.gst_number || '',
       seller_gst_amount: gst,
       consignee_gst_amount: 0,
       integrated_gst_amount: 0,
       order_number: order.order_number,
       invoice_number: order.invoice_number || order.order_number,
       invoice_date: new Date(order.created_at || Date.now()).toISOString().slice(0, 10),
-      consignee_name: order.customer_name || 'Customer',
+      consignee_name: order.customer_name,
       consignee_alternate_phone: custPhone,
       products_desc: desc,
       payment_mode: isCod ? 'COD' : 'Prepaid',
-      category_of_goods: 'Personal Care & Cosmetics',
+      category_of_goods: String(items[0]?.category || '').slice(0, 80),
       total_amount: Math.max(1, total),
       tax_value: gst,
       taxable_amount: taxable,
@@ -195,11 +200,11 @@ const ekartApi = {
       service: 'SURFACE',
       drop_location: {
         name: order.customer_name || 'Customer',
-        address: [a.line1 || a.address || order.shipping_address, a.line2].filter(Boolean).join(', ') || 'Customer Address',
+        address: dropAddress,
         pin: Number(custPin),
         phone: Number(custPhone),
-        city: a.city || order.city || 'Coimbatore',
-        state: a.state || order.state || 'Tamil Nadu',
+        city: a.city,
+        state: a.state,
         country: 'India',
         location_type: 'Home'
       },
@@ -208,8 +213,8 @@ const ekartApi = {
         address: store.address || '61-A, V.C.V Layout, RS Puram',
         pin: Number(storePin),
         phone: Number(storePhone),
-        city: store.city || 'Coimbatore',
-        state: store.state || 'Tamil Nadu',
+        city: store.city,
+        state: store.state,
         country: 'India',
         location_type: 'Office'
       },
@@ -218,8 +223,8 @@ const ekartApi = {
         address: store.address || '61-A, V.C.V Layout, RS Puram',
         pin: Number(storePin),
         phone: Number(storePhone),
-        city: store.city || 'Coimbatore',
-        state: store.state || 'Tamil Nadu',
+        city: store.city,
+        state: store.state,
         country: 'India',
         location_type: 'Office'
       }
@@ -236,8 +241,18 @@ const ekartApi = {
       throw Object.assign(new Error(data.remark || data.message || data.error || `Ekart create failed (${r.status})`), { status: 502 });
     }
     const awb = data.tracking_id || data.barcodes?.wbn;
+    if (!awb) throw Object.assign(new Error('Carrier response did not include an AWB; booking was not recorded.'), { status: 502 });
     return { awb, tracking_id: data.tracking_id, barcodes: data.barcodes, vendor: data.vendor };
+    */
   }
 };
 
-module.exports = { MODES, DEFAULT_TRACKING, SHIP_STAGES, defaults, settingsFor, publicSettings, saveSettings, trackingUrl, cleanAwb, assignAwb, listShipments, ekartApi };
+function createWebhookSecret() { return crypto.randomBytes(32).toString('hex'); }
+function verifyWebhook(rawBody, signature, encryptedSecret) {
+  if (!signature || !encryptedSecret) return false;
+  const supplied = String(signature).replace(/^sha256=/i, '').trim();
+  const expected = crypto.createHmac('sha256', decrypt(encryptedSecret)).update(rawBody || Buffer.alloc(0)).digest('hex');
+  try { return crypto.timingSafeEqual(Buffer.from(supplied, 'hex'), Buffer.from(expected, 'hex')); } catch (_) { return false; }
+}
+
+module.exports = { MODES, DEFAULT_TRACKING, SHIP_STAGES, defaults, settingsFor, publicSettings, saveSettings, trackingUrl, cleanAwb, assignAwb, listShipments, ekartApi, createWebhookSecret, verifyWebhook, encrypt };

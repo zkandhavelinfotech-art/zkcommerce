@@ -242,7 +242,7 @@ router.post('/:slug/returns',publicReturnLimiter,async(req,res)=>{
 router.post('/:slug/checkout',async(req,res)=>{
   const client=await pool.connect();
   try{
-    const {customer,items,payment_method,address,coupon_code,shipping_rate_id,whatsapp_opt_in,attribution}=req.body;
+    const {customer,items,payment_method,address,coupon_code,shipping_rate_id,whatsapp_opt_in,whatsapp_marketing_opt_in,attribution}=req.body;
     if(!customer||!customer.name||!customer.phone||!address||!address.line1||!address.city||!address.state||!/^\d{6}$/.test(String(address.pincode||''))||!Array.isArray(items)||!items.length||items.length>50)return res.status(400).json({error:'Enter a complete shipping address with a valid 6-digit PIN code'});
     if(!['cod','razorpay'].includes(payment_method))return res.status(400).json({error:'Choose COD or Razorpay payment'});
     if(customer.email&&!/^\S+@\S+\.\S+$/.test(String(customer.email)))return res.status(400).json({error:'Enter a valid email address'});
@@ -297,7 +297,8 @@ router.post('/:slug/checkout',async(req,res)=>{
     const orderNum='ZK'+Date.now()+Math.random().toString(36).slice(2,6).toUpperCase();
     const allowWaUpdates=checkoutCfg.show_whatsapp_updates===true;
     const isWaOptIn=allowWaUpdates&&(whatsapp_opt_in===true);
-    const shippingAddress={...(address||{}),whatsapp_opt_in:isWaOptIn};
+    const isWaMarketingOptIn=whatsapp_marketing_opt_in===true;
+    const shippingAddress={...(address||{}),whatsapp_opt_in:isWaOptIn,whatsapp_marketing_opt_in:isWaMarketingOptIn};
     const attributionField=name=>typeof attribution?.[name]==='string'?attribution[name].trim().slice(0,name==='referrer'?255:120)||null:null;
     let referringHost=null;
     try{const rawReferrer=String(attribution?.referrer||'');const url=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(rawReferrer)?rawReferrer:'https://'+rawReferrer);if(['http:','https:'].includes(url.protocol)&&url.hostname.toLowerCase()!==String(req.hostname||'').toLowerCase())referringHost=url.hostname.slice(0,255);}catch{}
@@ -305,6 +306,7 @@ router.post('/:slug/checkout',async(req,res)=>{
     const {rows:[order]}=await client.query(`INSERT INTO orders(store_id,order_number,customer_name,customer_email,customer_phone,shipping_address,items,subtotal,discount_amount,gst_rate,gst_amount,shipping_amount,shipping_rate_id,total_amount,coupon_code,attribution_source,attribution_medium,attribution_campaign,attribution_content,attribution_referrer,payment_method,cod_verification_status,payment_status,status)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id,order_number,total_amount,discount_amount,gst_amount,shipping_amount`,
       [storeId,orderNum,String(customer.name).slice(0,150),customer.email||null,customer.phone||null,JSON.stringify(shippingAddress),JSON.stringify(lineItems),subtotal,discount_amount,gst_rate,gst_amount,shipping_amount,selectedShippingRate,total_amount,coupon?.code||null,attributionSource,attributionField('medium'),attributionField('campaign'),attributionField('content'),referringHost,payment_method,payment_method==='cod'?'pending':'not_required',payment_method==='cod'?'cod':'unpaid',payment_method==='cod'?'confirmed':'pending']);
+    if(isWaMarketingOptIn){const phoneDigits=String(customer.phone||'').replace(/\D/g,'').slice(-15);if(phoneDigits.length>=8){if(pool.dialect==='mysql')await client.query('INSERT INTO customer_contact_preferences(store_id,phone_digits,whatsapp_marketing) VALUES($1,$2,TRUE) ON DUPLICATE KEY UPDATE whatsapp_marketing=TRUE,updated_at=NOW()',[storeId,phoneDigits]);else await client.query('INSERT INTO customer_contact_preferences(store_id,phone_digits,whatsapp_marketing) VALUES($1,$2,TRUE) ON CONFLICT(store_id,phone_digits) DO UPDATE SET whatsapp_marketing=TRUE,updated_at=NOW()',[storeId,phoneDigits]);}}
     await orderEvents.record(client, { storeId, orderId: order.id, eventType: 'order_created', title: 'Order placed', detail: payment_method === 'cod' ? 'Cash on delivery selected. Customer confirmation is required before packing.' : 'Razorpay payment is awaiting completion.', metadata: { payment_method, amount: total_amount } });
     for(const item of lineItems)await client.query('INSERT INTO order_items(order_id,product_id,quantity,price) VALUES($1,$2,$3,$4)',[order.id,item.id,item.quantity,item.price]);
     if(coupon)await client.query('UPDATE coupons SET used_count=used_count+1 WHERE id=$1',[coupon.id]);
@@ -333,17 +335,7 @@ router.post('/:slug/checkout',async(req,res)=>{
           console.warn('[Storefront Checkout] Invoice creation error:', invErr.message);
         }
 
-        // Auto-create Ekart shipment & packaging record if Ekart API mode is active
-        try {
-          const shipping = require('../services/shipping');
-          const shipSettings = await shipping.settingsFor(storeId);
-          if (shipSettings.enabled && shipSettings.mode === 'api' && shipping.ekartApi.ready(shipSettings)) {
-            const { awb } = await shipping.ekartApi.createShipment(shipSettings, fullOrder, storeInfo);
-            if (awb) await shipping.assignAwb(storeId, order.id, { awb, courier: shipSettings.courier_name });
-          }
-        } catch (shipErr) {
-          console.warn('[Storefront Checkout] Ekart shipment warning:', shipErr.message);
-        }
+        // Carrier booking is performed explicitly by the merchant after order validation.
       } catch (waErr) {
         console.warn('[Storefront Checkout] WhatsApp alert warning:', waErr.message);
       }
@@ -376,9 +368,9 @@ router.post('/:slug/contact-preferences',preferenceLimiter,async(req,res)=>{
     if(!stores.length)return res.status(404).json({error:'We could not verify this order'});
     const {rows:orders}=await pool.query('SELECT id,customer_phone FROM orders WHERE store_id=$1 AND UPPER(order_number)=UPPER($2) LIMIT 1',[stores[0].id,orderNumber]);
     if(!orders.length||String(orders[0].customer_phone||'').replace(/\D/g,'').slice(-15)!==phone)return res.status(404).json({error:'We could not verify an order with those details'});
-    if(pool.dialect==='mysql')await pool.query('INSERT INTO customer_contact_preferences(store_id,phone_digits,whatsapp_updates) VALUES($1,$2,FALSE) ON DUPLICATE KEY UPDATE whatsapp_updates=FALSE,updated_at=NOW()',[stores[0].id,phone]);
-    else await pool.query('INSERT INTO customer_contact_preferences(store_id,phone_digits,whatsapp_updates) VALUES($1,$2,FALSE) ON CONFLICT(store_id,phone_digits) DO UPDATE SET whatsapp_updates=FALSE,updated_at=NOW()',[stores[0].id,phone]);
-    res.json({updated:true,whatsapp_updates:false,message:'WhatsApp order updates are turned off for this phone number at this store.'});
+    if(pool.dialect==='mysql')await pool.query('INSERT INTO customer_contact_preferences(store_id,phone_digits,whatsapp_updates,whatsapp_marketing) VALUES($1,$2,FALSE,FALSE) ON DUPLICATE KEY UPDATE whatsapp_updates=FALSE,whatsapp_marketing=FALSE,updated_at=NOW()',[stores[0].id,phone]);
+    else await pool.query('INSERT INTO customer_contact_preferences(store_id,phone_digits,whatsapp_updates,whatsapp_marketing) VALUES($1,$2,FALSE,FALSE) ON CONFLICT(store_id,phone_digits) DO UPDATE SET whatsapp_updates=FALSE,whatsapp_marketing=FALSE,updated_at=NOW()',[stores[0].id,phone]);
+    res.json({updated:true,whatsapp_updates:false,whatsapp_marketing:false,message:'WhatsApp marketing and order updates are turned off for this phone number at this store.'});
   }catch(error){res.status(500).json({error:'Unable to update contact preferences'});}
 });
 

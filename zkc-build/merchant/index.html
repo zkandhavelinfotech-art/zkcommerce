@@ -1279,7 +1279,7 @@
               <h2 style="font-size:16px;margin:0 0 4px">Ekart Elite Integration &amp; Configuration</h2>
               <p style="font-size:13px;color:var(--muted);margin:0">Automated parcel booking with Ekart Elite and live customer tracking.</p>
             </div>
-            <span class="badge" style="background:#e0f2fe;color:#0369a1;font-weight:700;padding:4px 10px;border-radius:12px;font-size:12px;border:1px solid #bae6fd">Client ID: EKART_6ad49aef2206ede3ee46d222</span>
+            <span class="badge" style="background:#e0f2fe;color:#0369a1;font-weight:700;padding:4px 10px;border-radius:12px;font-size:12px;border:1px solid #bae6fd">Carrier API booking pending provider onboarding</span>
           </div>
 
           <label class="legal-card" style="justify-content:flex-start;gap:10px;cursor:pointer;max-width:680px"><input type="checkbox" id="ekEnabled"><span><b>Enable Ekart shipping</b><br><small style="color:var(--muted)">When active, you can book orders directly with Ekart Elite, generate AWBs and print shipping labels.</small></span></label>
@@ -1303,7 +1303,7 @@
             <!-- General Shipping Preferences -->
             <div class="form-grid">
               <div class="form-group"><label>How AWBs are created</label>
-                <select id="ekMode"><option value="api">Ekart API &amp; Webhooks — automated tracking &amp; status sync</option><option value="manual">Manual — book on Ekart portal, enter / scan AWB</option></select></div>
+                <select id="ekMode"><option value="manual">Manual — book on carrier portal, enter / scan AWB</option><option value="api" disabled>Carrier API — awaiting provider integration</option></select></div>
               <div class="form-group"><label>Courier name on labels</label><input id="ekCourier" placeholder="Ekart Logistics"></div>
               <div class="form-group" style="grid-column:1/-1"><label>Tracking link template ({awb} is replaced)</label><input id="ekTrack" placeholder="https://app.elite.ekartlogistics.in/track/{awb}"></div>
             </div>
@@ -1316,9 +1316,9 @@
               </div>
               <div class="form-grid">
                 <div class="form-group"><label>API base URL</label><input id="ekApiBase" placeholder="https://app.elite.ekartlogistics.in"></div>
-                <div class="form-group"><label>Client ID</label><input id="ekApiClient" value="EKART_6ad49aef2206ede3ee46d222"></div>
-                <div class="form-group"><label>Merchant code / Name</label><input id="ekApiMerchant" value="SMERAMx"></div>
-                <div class="form-group"><label>Ekart Login Email / Username</label><input id="ekApiUser" placeholder="smeramindustries@gmail.com"></div>
+                <div class="form-group"><label>Client ID</label><input id="ekApiClient" placeholder="From carrier onboarding pack"></div>
+                <div class="form-group"><label>Merchant code / Name</label><input id="ekApiMerchant" placeholder="From carrier onboarding pack"></div>
+                <div class="form-group"><label>Carrier Username</label><input id="ekApiUser" placeholder="From carrier onboarding pack"></div>
                 <div class="form-group" style="grid-column:1/-1">
                   <div style="display:flex;justify-content:space-between;align-items:center">
                     <label>Ekart Account Password / API Token</label>
@@ -1329,58 +1329,21 @@
               </div>
               <div style="font-size:12px;color:var(--text-muted,#64748b);margin-top:10px;line-height:1.5;background:#f8fafc;padding:10px 12px;border-radius:6px;border:1px solid #e2e8f0">
                 <span style="font-weight:600;color:#0f172a">💡 How to authenticate:</span><br>
-                • <b>Login Email:</b> <code>smeramindustries@gmail.com</code> (your login email for <a href="https://app.elite.ekartlogistics.in" target="_blank" rel="noopener" style="color:#2563eb">app.elite.ekartlogistics.in</a>).<br>
-                • <b>Password:</b> The password you use to sign in to your Ekart Elite account. Ekart validates this with your Client ID to grant access tokens for booking.
+                • Enter only the credentials and endpoint supplied in your carrier onboarding pack.<br>
+                • Automated booking stays unavailable until the account-specific carrier API specification is implemented.
               </div>
               <div style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-                <button type="button" class="btn-outline" id="btnTestEkart" onclick="testEkartConnection()" style="border-color:#3b82f6;color:#1d4ed8;font-weight:700">🔌 Test Ekart Connection</button>
-                <span id="ekTestStatus" style="font-size:13px;font-weight:600"></span>
+                <span id="ekTestStatus" style="font-size:13px;font-weight:600">API booking is awaiting a provider-specific adapter.</span>
               </div>
             </div>
 
-            <!-- Ekart Webhook Integration Details Box -->
             <div style="background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:10px;padding:16px;margin-bottom:18px">
-              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-                <div style="display:flex;align-items:center;gap:8px">
-                  <span style="font-size:18px">⚡</span>
-                  <div>
-                    <h3 style="font-size:14px;font-weight:700;margin:0;color:#0f172a">Ekart Webhook Integration Details</h3>
-                    <p style="font-size:12px;color:#64748b;margin:2px 0 0">Verified webhook configuration for real-time tracking updates:</p>
-                  </div>
-                </div>
-                <span style="background:#dcfce7;color:#15803d;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px">Active &amp; Verified</span>
-              </div>
-
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px">
-                <div style="grid-column:1/-1">
-                  <label style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;display:block;margin-bottom:4px">1. Webhook URL (Enter URL)</label>
-                  <div style="display:flex;gap:6px">
-                    <input id="ekWebhookUrlDisplay" readonly value="https://smeram-naturals.in/api.php?route=webhooks/ekart" style="font-family:monospace;font-size:12px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:7px 10px;flex:1;font-weight:600" />
-                    <button type="button" class="btn-subtle" onclick="navigator.clipboard.writeText('https://smeram-naturals.in/api.php?route=webhooks/ekart');alert('Webhook URL copied!');" style="padding:4px 12px;font-size:12px;font-weight:600;white-space:nowrap;background:#fff;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer">📋 Copy URL</button>
-                  </div>
-                </div>
-
-                <div>
-                  <label style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;display:block;margin-bottom:4px">2. Secret (Enter Secret)</label>
-                  <div style="display:flex;gap:6px">
-                    <input id="ekWebhookSecretDisplay" readonly value="ek_sec_984f1801m1z6_smeram" style="font-family:monospace;font-size:12px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:7px 10px;flex:1;font-weight:600" />
-                    <button type="button" class="btn-subtle" onclick="navigator.clipboard.writeText('ek_sec_984f1801m1z6_smeram');alert('Webhook Secret copied!');" style="padding:4px 12px;font-size:12px;font-weight:600;white-space:nowrap;background:#fff;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer">📋 Copy Secret</button>
-                  </div>
-                </div>
-
-                <div>
-                  <label style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;display:block;margin-bottom:4px">3. Webhook ID / Alert Email</label>
-                  <input readonly value="ID: mw3dn1mn · smeramindustries@gmail.com" style="width:100%;font-size:12px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:7px 10px;font-weight:600" />
-                </div>
-
-                <div style="grid-column:1/-1">
-                  <label style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;display:block;margin-bottom:4px">4. Topics (Select Topics)</label>
-                  <div style="display:flex;gap:6px">
-                    <input id="ekWebhookTopicsDisplay" readonly value="shipment.created, shipment.pickup_completed, shipment.in_transit, shipment.out_for_delivery, shipment.delivered, shipment.rto" style="font-family:monospace;font-size:12px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:7px 10px;flex:1" />
-                    <button type="button" class="btn-subtle" onclick="navigator.clipboard.writeText('shipment.created, shipment.pickup_completed, shipment.in_transit, shipment.out_for_delivery, shipment.delivered, shipment.rto');alert('Topics copied!');" style="padding:4px 12px;font-size:12px;font-weight:600;white-space:nowrap;background:#fff;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer">📋 Copy Topics</button>
-                  </div>
-                </div>
-              </div>
+              <h3 style="font-size:14px;margin:0 0 4px">Carrier event webhook</h3>
+              <p style="font-size:12px;color:#64748b">Normalized signed events: status, NDR, RTO and INR carrier cost. Carrier-specific mapping requires provider onboarding documentation.</p>
+              <button type="button" class="btn-outline" onclick="rotateCarrierWebhookSecret()">Generate / rotate secret</button>
+              <input id="ekWebhookUrlDisplay" readonly placeholder="Webhook URL appears after secret generation" style="width:100%;margin-top:10px;font-family:monospace;padding:8px" />
+              <input id="ekWebhookSecretDisplay" readonly placeholder="Secret is shown once after generation" style="width:100%;margin-top:8px;font-family:monospace;padding:8px" />
+              <div style="font-size:11px;color:#475569;margin-top:8px">Sign exact request body with HMAC-SHA256 in X-ZK-Signature as sha256=&lt;hex digest&gt;.</div>
             </div>
 
           </div>
@@ -1396,6 +1359,7 @@
         <div class="card" id="inboxContainer">
           <div style="text-align:center;color:var(--muted)">Loading messages…</div>
         </div>
+        <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Platform support</h3><p style="color:var(--muted);font-size:13px">Open a case with ZKCommerce support and track it here.</p><input id="supportCaseSubject" class="field" maxlength="200" placeholder="What do you need help with?"><textarea id="supportCaseDescription" class="field" rows="3" maxlength="5000" placeholder="Describe the issue"></textarea><button class="btn-primary" type="button" onclick="createSupportCase()">Open support case</button><div id="merchantSupportCases" style="margin-top:12px"></div></div>
       </section>
 
       <!-- VIEW: PACKAGING & LABELS (merchant/packaging.html embedded) -->
@@ -1659,8 +1623,9 @@
         </div>
         <div class="card">
           <div class="card-head"><div><h2>Segment campaign drafts</h2><p style="margin:4px 0 0;font-size:13px;color:var(--muted)">Prepare WhatsApp copy for a saved customer audience. Saving a draft does not send messages.</p></div></div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0"><input id="waCampaignName" class="field" maxlength="100" placeholder="Campaign name"><select id="waCampaignSegment" class="field"><option value="">Choose saved customer segment</option></select><textarea id="waCampaignMessage" class="field" maxlength="1000" rows="3" placeholder="Campaign message"></textarea><button class="btn-primary" type="button" id="btnSaveWaCampaign">Save draft</button></div>
-          <div class="table-wrap"><table id="waCampaignTable"><thead><tr><th>Campaign</th><th>Audience</th><th>Message</th><th>Updated</th><th></th></tr></thead><tbody><tr><td colspan="5" style="color:var(--muted)">Loading drafts…</td></tr></tbody></table></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0"><input id="waCampaignName" class="field" maxlength="100" placeholder="Campaign name"><select id="waCampaignSegment" class="field"><option value="">Choose saved customer segment</option></select><textarea id="waCampaignMessage" class="field" maxlength="1000" rows="3" placeholder="Campaign message (fills the approved template’s {campaign_message} field)"></textarea><button class="btn-primary" type="button" id="btnSaveWaCampaign">Save draft</button></div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:8px">Only customers with an explicit marketing opt-in are eligible. Order-update consent does not count. API accepted and failed totals are reported; “accepted” is not a delivery receipt.</div>
+          <div class="table-wrap"><table id="waCampaignTable"><thead><tr><th>Campaign</th><th>Audience</th><th>Message</th><th>Status / report</th><th>Actions</th></tr></thead><tbody><tr><td colspan="5" style="color:var(--muted)">Loading drafts…</td></tr></tbody></table></div>
         </div>
       </section>
 
@@ -2649,6 +2614,8 @@
         <h1 class="page-title">Store Settings & Legal Policy Pages</h1>
         <p class="page-sub">Statutory Indian eCommerce compliance, WhatsApp order alert setup, and store credentials.</p>
 
+        <div class="card"><div class="card-head"><div><h2>Subscription & billing</h2><p style="margin:4px 0 0;font-size:13px;color:var(--muted)">Choose a monthly plan, pay through Razorpay, and review subscription invoices or recovery links.</p></div><button class="btn-outline btn-sm" type="button" onclick="loadSaasBilling()">Refresh</button></div><div id="saasBillingState" style="font-size:13px;color:var(--muted)">Loading billing…</div><div id="saasPlanOptions" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"></div><div id="saasInvoiceList"></div><div id="saasBillingMessage" style="font-size:13px;margin-top:8px"></div></div>
+
         <div class="card">
           <div class="card-head"><div><h2>Fulfillment SLA and working schedule</h2><p style="margin:4px 0 0;font-size:13px;color:var(--muted)">Set when paid and confirmed COD orders should be dispatched. At-risk and overdue orders appear in the dashboard action center.</p></div></div>
           <div class="form-grid" style="align-items:end">
@@ -3377,23 +3344,32 @@
       try {
         const data = await req('/notify/' + currentStoreId + '/messages');
         const box = document.getElementById('inboxContainer');
-        const msgs = data.contact_messages || [];
+        const msgs = (data.contact_messages || []).map(m=>({...m,channel:'Store contact'})).concat((data.whatsapp_replies||[]).map(m=>({name:'WhatsApp customer +'+m.from_phone,email:'',phone:m.from_phone,message:m.message,created_at:m.received_at,inbox_status:m.inbox_status,channel:'WhatsApp reply'})));
         if (!msgs.length) {
           box.innerHTML = '<div style="text-align:center;color:var(--muted);padding:24px">No customer messages or inquiries yet.</div>';
-          return;
-        }
-        box.innerHTML = msgs.map(m => `
+        } else box.innerHTML = msgs.map(m => `
           <div style="border-bottom:1px solid var(--border);padding:14px 0">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-              <strong>${m.name} · <span style="font-weight:normal;color:var(--muted)">${m.email || m.phone}</span></strong>
-              <small style="color:var(--muted)">${new Date(m.created_at).toLocaleString()}</small>
+              <strong>${escHtml(m.name)} · <span style="font-weight:normal;color:var(--muted)">${escHtml(m.email || m.phone || '')}</span> <span class="badge">${escHtml(m.channel)}</span></strong>
+              <small style="color:var(--muted)">${escHtml(new Date(m.created_at).toLocaleString())}</small>
             </div>
-            <p style="margin:0 0 8px;font-size:14px">${m.message}</p>
-            <span class="badge badge-${m.inbox_status === 'resolved' ? 'delivered' : 'processing'}">${m.inbox_status}</span>
+            <p style="margin:0 0 8px;font-size:14px;white-space:pre-wrap">${escHtml(m.message)}</p>
+            <span class="badge badge-${m.inbox_status === 'resolved' ? 'delivered' : 'processing'}">${escHtml(m.inbox_status)}</span>
+            ${m.channel === 'WhatsApp reply' ? `<a class="btn-outline btn-sm" style="margin-left:8px;text-decoration:none" target="_blank" rel="noopener" href="https://api.whatsapp.com/send?phone=${escAttr(String(m.phone||'').replace(/\D/g,''))}">Reply in WhatsApp</a>` : ''}
           </div>
         `).join('');
+        loadMerchantSupportCases();
       } catch (e) { console.warn('Inbox error:', e.message); }
     }
+
+    async function createSupportCase(){const subject=document.getElementById('supportCaseSubject').value.trim(),description=document.getElementById('supportCaseDescription').value.trim();try{await req('/notify/'+currentStoreId+'/cases',{method:'POST',body:JSON.stringify({subject,description})});document.getElementById('supportCaseSubject').value='';document.getElementById('supportCaseDescription').value='';notify('Support case opened');loadMerchantSupportCases()}catch(e){notify(e.message,true)}}
+    async function loadMerchantSupportCases(){const host=document.getElementById('merchantSupportCases');if(!host)return;try{const d=await req('/notify/'+currentStoreId+'/cases');host.innerHTML=(d.cases||[]).map(c=>'<div style="padding:9px 0;border-top:1px solid var(--border)"><strong>#'+Number(c.id)+' · '+escHtml(c.subject)+'</strong><span class="badge" style="float:right">'+escHtml(c.status)+'</span><div style="font-size:12px;color:var(--muted)">'+escHtml(c.priority)+' · '+escHtml(new Date(c.updated_at).toLocaleString())+'</div><button type="button" class="btn-outline btn-sm" data-case-thread="'+Number(c.id)+'">View thread</button></div>').join('')||'<div style="font-size:13px;color:var(--muted)">No support cases yet.</div>';host.querySelectorAll('[data-case-thread]').forEach(b=>b.onclick=()=>openMerchantCase(b.dataset.caseThread))}catch(e){host.textContent=e.message}}
+    async function openMerchantCase(id){const host=document.getElementById('merchantSupportCases');try{const d=await req('/notify/'+currentStoreId+'/cases/'+id+'/messages');host.innerHTML='<h4>Case #'+Number(id)+'</h4>'+(d.messages||[]).map(m=>'<div style="padding:8px;border-top:1px solid var(--border)"><b>'+escHtml(m.actor_role)+'</b><p style="white-space:pre-wrap">'+escHtml(m.message)+'</p></div>').join('')+'<textarea id="merchantCaseReply" class="field" rows="2" placeholder="Add a reply"></textarea><button type="button" class="btn-primary btn-sm" id="merchantCaseSend">Send reply</button> <button type="button" class="btn-outline btn-sm" onclick="loadMerchantSupportCases()">Back</button>';document.getElementById('merchantCaseSend').onclick=async()=>{const message=document.getElementById('merchantCaseReply').value.trim();if(!message)return;await req('/notify/'+currentStoreId+'/cases/'+id+'/messages',{method:'POST',body:JSON.stringify({message})});openMerchantCase(id)}}catch(e){notify(e.message,true)}}
+
+    async function loadSaasBilling(){const state=document.getElementById('saasBillingState');if(!state)return;try{const data=await req('/billing?store_id='+encodeURIComponent(currentStoreId)),b=data.billing||{},plans=data.plans||[];state.innerHTML='<b>Current plan:</b> '+escHtml(b.plan_code||'starter')+' · <b>Status:</b> '+escHtml(b.billing_status||'unknown')+(b.billing_period_end?' · Renews '+escHtml(new Date(b.billing_period_end).toLocaleDateString()):'');document.getElementById('saasPlanOptions').innerHTML=plans.map(p=>'<button type="button" class="btn-primary btn-sm" data-saas-plan="'+escAttr(p.code)+'">'+escHtml(p.code)+' · '+fmtINR(p.monthly_price)+'/month</button>').join('');document.querySelectorAll('[data-saas-plan]').forEach(button=>button.onclick=()=>startSaasCheckout(button.dataset.saasPlan));const invoices=data.invoices||[];document.getElementById('saasInvoiceList').innerHTML=invoices.length?'<h3 style="font-size:14px">Subscription invoices</h3><div class="table-wrap"><table><thead><tr><th>Invoice</th><th>Plan</th><th>Amount</th><th>Status</th><th>Due</th><th></th></tr></thead><tbody>'+invoices.map(i=>'<tr><td>#'+Number(i.id)+'</td><td>'+escHtml(i.plan_code)+'</td><td>'+fmtINR(i.amount)+'</td><td>'+escHtml(i.status)+'</td><td>'+escHtml(new Date(i.due_at).toLocaleDateString())+'</td><td>'+(i.status==='pending'&&i.payment_url?'<a class="btn-outline btn-sm" target="_blank" rel="noopener" href="'+escAttr(i.payment_url)+'">Open payment</a>':i.status==='expired'||i.status==='failed'?'<button class="btn-outline btn-sm" data-saas-retry="'+Number(i.id)+'">Retry payment</button>':'')+'</td></tr>').join('')+'</tbody></table></div>':'<div style="font-size:13px;color:var(--muted)">No subscription invoices yet.</div>';document.querySelectorAll('[data-saas-retry]').forEach(button=>button.onclick=()=>retrySaasInvoice(button.dataset.saasRetry))}catch(e){state.textContent=e.message}}
+    function fmtINR(amount){return '₹'+Number(amount||0).toLocaleString('en-IN')}
+    async function startSaasCheckout(plan_code){const message=document.getElementById('saasBillingMessage');message.textContent='Creating Razorpay invoice…';try{const d=await req('/billing/checkout?store_id='+encodeURIComponent(currentStoreId),{method:'POST',body:JSON.stringify({plan_code})});message.textContent='Invoice #'+d.invoice.id+' created. Complete payment to activate the plan.';window.open(d.checkout_url,'_blank','noopener');loadSaasBilling()}catch(e){message.textContent=e.message;message.style.color='#b91c1c'}}
+    async function retrySaasInvoice(id){try{const d=await req('/billing/invoices/'+id+'/retry?store_id='+encodeURIComponent(currentStoreId),{method:'POST',body:'{}'});window.open(d.checkout_url,'_blank','noopener');loadSaasBilling()}catch(e){document.getElementById('saasBillingMessage').textContent=e.message}}
 
     async function loadLegalPages() {
       try {
@@ -3497,36 +3473,15 @@
         if (btn) btn.textContent = '👁️ Show Password';
       }
     }
-    async function testEkartConnection() {
-      const st = document.getElementById('ekTestStatus');
-      const key = document.getElementById('ekApiKey').value.trim();
-      const user = document.getElementById('ekApiUser') ? document.getElementById('ekApiUser').value.trim() : '';
-      if (st) {
-        st.style.color = '#0284c7';
-        st.textContent = '🔄 Testing connection to Ekart Elite API...';
-      }
+    async function rotateCarrierWebhookSecret() {
+      const st = document.getElementById('ekStatus');
       try {
-        const res = await req('/shipments/ekart/test', {
-          method: 'POST',
-          body: JSON.stringify({
-            api: {
-              base_url: document.getElementById('ekApiBase').value,
-              client_id: document.getElementById('ekApiClient').value,
-              username: user || 'smeramindustries@gmail.com',
-              ...(key ? { api_key: key, password: key } : {})
-            }
-          })
-        });
-        if (st) {
-          st.style.color = '#15803d';
-          st.textContent = '✅ ' + (res.message || 'Connected successfully! Access token received.');
-        }
-      } catch (err) {
-        if (st) {
-          st.style.color = '#b91c1c';
-          st.textContent = '❌ ' + (err.message || 'Ekart connection test failed.');
-        }
-      }
+        const data = await req('/shipments/webhook/rotate-secret?store_id=' + currentStoreId, { method: 'POST', body: '{}' });
+        document.getElementById('ekWebhookUrlDisplay').value = window.location.origin + data.webhook_url;
+        document.getElementById('ekWebhookSecretDisplay').value = data.secret;
+        st.style.color = '#15803d';
+        st.textContent = 'Secret generated. Copy and store it now; it will not be shown again.';
+      } catch (e) { st.style.color = '#b91c1c'; st.textContent = e.message; }
     }
     async function loadEkartSettings() {
       try {
@@ -3548,9 +3503,11 @@
         document.getElementById('ekApiBase').value = s.api.base_url || '';
         document.getElementById('ekApiClient').value = s.api.client_id || '';
         document.getElementById('ekApiMerchant').value = s.api.merchant_code || '';
-        if (document.getElementById('ekApiUser')) document.getElementById('ekApiUser').value = s.api.username || 'smeramindustries@gmail.com';
+        if (document.getElementById('ekApiUser')) document.getElementById('ekApiUser').value = s.api.username || '';
         document.getElementById('ekApiKey').value = '';
-        document.getElementById('ekApiKey').placeholder = s.api.has_api_key ? 'Saved — leave blank to keep' : 'Password for app.elite.ekartlogistics.in';
+        document.getElementById('ekApiKey').placeholder = s.api.has_api_key ? 'Saved — leave blank to keep' : 'Credential from carrier onboarding';
+        document.getElementById('ekWebhookUrlDisplay').value = '';
+        document.getElementById('ekWebhookSecretDisplay').value = '';
         document.getElementById('ekStatus').textContent = '';
         if (document.getElementById('ekTestStatus')) document.getElementById('ekTestStatus').textContent = '';
         shipmentsStoreLoaded = null;
@@ -3575,7 +3532,7 @@
             base_url: document.getElementById('ekApiBase').value,
             client_id: document.getElementById('ekApiClient').value,
             merchant_code: document.getElementById('ekApiMerchant').value,
-            username: user || 'smeramindustries@gmail.com',
+            username: user,
             ...(key ? { api_key: key } : {})
           }
         }) });
@@ -4066,7 +4023,7 @@
         document.getElementById('sndGsKey').placeholder = s.gupshup.uses_env_key ? 'Using the key from the server .env' : s.gupshup.has_key ? 'Saved — leave blank to keep' : '••••••••';
         document.querySelector('#sndTemplates tbody').innerHTML = Object.entries(senderKinds).map(([k, label]) => {
           const t = s.templates[k] || {};
-          return `<tr data-kind="${escAttr(k)}"><td>${escHtml(label)}</td><td><input type="checkbox" data-f="auto" ${s.auto[k] !== false ? 'checked' : ''}></td>
+          return `<tr data-kind="${escAttr(k)}"><td>${escHtml(label)}${k==='marketing_campaign'?' <small>(approved template; include {campaign_message} in field mapping)</small>':''}</td><td><input type="checkbox" data-f="auto" ${s.auto[k] !== false ? 'checked' : ''}></td>
             <td><input data-f="name" value="${escAttr(t.name || '')}" placeholder="e.g. order_confirmed" style="min-width:150px"></td>
             <td><input data-f="language" value="${escAttr(t.language || 'en')}" style="width:60px"></td>
             <td><input data-f="variables" value="${escAttr(t.variables || '')}" placeholder="{customer_name}|{order_id}|{total}" style="min-width:230px"></td></tr>`;
@@ -4118,12 +4075,13 @@
           <td>${escHtml(senderKinds[m.kind] || m.kind)}</td><td>+${escHtml(m.to_phone)}</td>
           <td style="max-width:320px"><small style="white-space:pre-wrap">${escHtml(m.message.slice(0, 160))}${m.message.length > 160 ? '…' : ''}</small>${m.error ? `<br><small style="color:#b91c1c">${escHtml(m.error)}</small>` : ''}</td>
           <td><span class="badge ${badge[m.status] || ''}">${escHtml(m.status)}</span></td>
-          <td style="white-space:nowrap">${m.status !== 'sent' ? `<a class="btn-success btn-sm" style="text-decoration:none" target="_blank" rel="noopener" href="${escAttr(m.wa_link)}">Send now</a> <button class="btn-outline btn-sm" data-mark-sent="${m.id}">Mark sent</button>` : ''}</td></tr>`).join('');
+          <td style="white-space:nowrap">${m.status === 'failed' ? `<button class="btn-outline btn-sm" data-retry-wa="${Number(m.id)}">Retry</button>` : m.status === 'pending' ? `<a class="btn-success btn-sm" style="text-decoration:none" target="_blank" rel="noopener" href="${escAttr(m.wa_link)}">Send now</a> <button class="btn-outline btn-sm" data-mark-sent="${m.id}">Mark sent</button>` : ''}</td></tr>`).join('');
+        tbody.querySelectorAll('[data-retry-wa]').forEach(b => b.onclick = async () => { b.disabled=true; try { const r=await req('/whatsapp/outbox/'+b.dataset.retryWa+'/retry?store_id='+currentStoreId,{method:'POST',body:'{}'}); notify(r.retry.status==='sent'?'Retry accepted by provider':'Retry queued or failed'); await loadOutbox(); } catch(e) { notify(e.message,true); b.disabled=false; } });
         tbody.querySelectorAll('[data-mark-sent]').forEach(b => b.onclick = async () => { await req('/whatsapp/outbox/' + b.dataset.markSent + '/sent?store_id=' + currentStoreId, { method: 'POST', body: '{}' }); loadOutbox(); });
       } catch (e) { tbody.innerHTML = `<tr><td colspan="6" style="color:#b91c1c">${escHtml(e.message)}</td></tr>`; }
     }
 
-    async function loadWaCampaignDrafts(){const tbody=document.querySelector('#waCampaignTable tbody');try{const [campaignData,segmentData]=await Promise.all([req('/whatsapp/campaigns?store_id='+encodeURIComponent(currentStoreId)),req('/customers/segments?store_id='+encodeURIComponent(currentStoreId))]);const select=document.getElementById('waCampaignSegment');select.innerHTML='<option value="">Choose saved customer segment</option>'+(segmentData.segments||[]).map(s=>'<option value="'+Number(s.id)+'">'+escHtml(s.name)+'</option>').join('');const campaigns=campaignData.campaigns||[];if(!campaigns.length){tbody.innerHTML='<tr><td colspan="5" style="color:var(--muted)">No campaign drafts saved.</td></tr>';return}tbody.innerHTML=campaigns.map(c=>'<tr><td>'+escHtml(c.name)+'</td><td>'+escHtml(c.segment_name)+'</td><td style="max-width:380px;white-space:pre-wrap">'+escHtml(c.message)+'</td><td>'+escHtml(new Date(c.updated_at).toLocaleString())+'</td><td><button class="btn-outline btn-sm" type="button" data-delete-wa-campaign="'+Number(c.id)+'">Delete</button></td></tr>').join('');tbody.querySelectorAll('[data-delete-wa-campaign]').forEach(button=>button.onclick=async()=>{try{await req('/whatsapp/campaigns/'+button.dataset.deleteWaCampaign+'?store_id='+encodeURIComponent(currentStoreId),{method:'DELETE'});loadWaCampaignDrafts()}catch(error){alert(error.message)}})}catch(error){tbody.innerHTML='<tr><td colspan="5" style="color:#b91c1c">'+escHtml(error.message)+'</td></tr>'}}
+    async function loadWaCampaignDrafts(){const tbody=document.querySelector('#waCampaignTable tbody');try{const [campaignData,segmentData]=await Promise.all([req('/whatsapp/campaigns?store_id='+encodeURIComponent(currentStoreId)),req('/customers/segments?store_id='+encodeURIComponent(currentStoreId))]);const select=document.getElementById('waCampaignSegment');select.innerHTML='<option value="">Choose saved customer segment</option>'+(segmentData.segments||[]).map(s=>'<option value="'+Number(s.id)+'">'+escHtml(s.name)+'</option>').join('');const campaigns=campaignData.campaigns||[];if(!campaigns.length){tbody.innerHTML='<tr><td colspan="5" style="color:var(--muted)">No campaign drafts saved.</td></tr>';return}tbody.innerHTML=campaigns.map(c=>'<tr><td>'+escHtml(c.name)+'</td><td>'+escHtml(c.segment_name)+'</td><td style="max-width:380px;white-space:pre-wrap">'+escHtml(c.message)+'</td><td><b>'+escHtml(c.status||'draft')+'</b><div style="font-size:11px;color:#64748b">Provider accepted: '+Number(c.accepted||0)+' · Pending: '+Number(c.pending||0)+' · Failed: '+Number(c.failed||0)+' · Skipped: '+Number(c.skipped||0)+'</div></td><td>'+(c.status==='draft'?'<button class="btn-primary btn-sm" type="button" data-send-wa-campaign="'+Number(c.id)+'">Send</button> ':'')+'<button class="btn-outline btn-sm" type="button" data-report-wa-campaign="'+Number(c.id)+'">Details</button> '+(c.status==='draft'?'<button class="btn-outline btn-sm" type="button" data-delete-wa-campaign="'+Number(c.id)+'">Delete</button>':'')+'</td></tr>').join('');tbody.querySelectorAll('[data-send-wa-campaign]').forEach(button=>button.onclick=async()=>{if(!confirm('Queue this campaign? Only customers with explicit marketing consent will receive it.'))return;button.disabled=true;try{const r=await req('/whatsapp/campaigns/'+button.dataset.sendWaCampaign+'/send?store_id='+encodeURIComponent(currentStoreId),{method:'POST',body:'{}'});alert('Queued '+r.consented+' opted-in recipients; '+r.skipped+' skipped.');await loadWaCampaignDrafts()}catch(error){alert(error.message);button.disabled=false}});tbody.querySelectorAll('[data-report-wa-campaign]').forEach(button=>button.onclick=async()=>{try{const r=await req('/whatsapp/campaigns/'+button.dataset.reportWaCampaign+'/report?store_id='+encodeURIComponent(currentStoreId));alert(r.report.map(x=>x.status+' / '+x.consent_status+': '+x.count).join('\n')||'No delivery attempts recorded yet.')}catch(error){alert(error.message)}});tbody.querySelectorAll('[data-delete-wa-campaign]').forEach(button=>button.onclick=async()=>{try{await req('/whatsapp/campaigns/'+button.dataset.deleteWaCampaign+'?store_id='+encodeURIComponent(currentStoreId),{method:'DELETE'});loadWaCampaignDrafts()}catch(error){alert(error.message)}})}catch(error){tbody.innerHTML='<tr><td colspan="5" style="color:#b91c1c">'+escHtml(error.message)+'</td></tr>'}}
 
     async function saveWaCampaignDraft(){const name=document.getElementById('waCampaignName').value.trim(),segment_id=Number(document.getElementById('waCampaignSegment').value),message=document.getElementById('waCampaignMessage').value.trim();try{await req('/whatsapp/campaigns?store_id='+encodeURIComponent(currentStoreId),{method:'POST',body:JSON.stringify({name,segment_id,message})});document.getElementById('waCampaignName').value='';document.getElementById('waCampaignMessage').value='';loadWaCampaignDrafts()}catch(error){alert(error.message)}}
 
@@ -4262,6 +4220,7 @@
       if (target && target.classList.contains('cms-view')) loadCmsFrame(target);
       if (viewName === 'deploy') loadDeploy();
       if (viewName === 'settings') loadFulfillmentSettings();
+      if (viewName === 'settings') loadSaasBilling();
       if (viewName === 'checkout') checkRazorpayReadiness();
     }
 

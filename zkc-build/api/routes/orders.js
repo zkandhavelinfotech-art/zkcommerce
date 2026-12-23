@@ -351,13 +351,13 @@ router.put('/:id/shipping-cost', auth, async (req, res) => {
     const { rows: [order] } = await client.query('SELECT id FROM orders WHERE id=$1 AND store_id=$2 FOR UPDATE', [req.params.id, store.id]);
     if (!order) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Order not found' }); }
     if (req.body.fulfillment_id) {
-      const { rows: [pkg] } = await client.query('UPDATE order_fulfillments SET actual_shipping_cost=$4 WHERE id=$1 AND order_id=$2 AND store_id=$3 RETURNING *', [req.body.fulfillment_id, order.id, store.id, cost]);
+      const { rows: [pkg] } = await client.query("UPDATE order_fulfillments SET actual_shipping_cost=$4,actual_shipping_cost_source='manual' WHERE id=$1 AND order_id=$2 AND store_id=$3 RETURNING *", [req.body.fulfillment_id, order.id, store.id, cost]);
       if (!pkg) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Package not found' }); }
       await client.query('COMMIT'); return res.json({ fulfillment: pkg });
     }
     const { rows: [packageState] } = await client.query('SELECT COUNT(*)::int AS count FROM order_fulfillments WHERE order_id=$1 AND store_id=$2', [order.id, store.id]);
     if (packageState.count) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Enter actual shipping cost against each package for this order' }); }
-    const { rows: [updated] } = await client.query('UPDATE orders SET actual_shipping_cost=$3,updated_at=NOW() WHERE id=$1 AND store_id=$2 RETURNING id,actual_shipping_cost', [order.id, store.id, cost]);
+      const { rows: [updated] } = await client.query("UPDATE orders SET actual_shipping_cost=$3,actual_shipping_cost_source='manual',updated_at=NOW() WHERE id=$1 AND store_id=$2 RETURNING id,actual_shipping_cost", [order.id, store.id, cost]);
     await client.query('COMMIT'); res.json({ order: updated });
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); res.status(500).json({ error: e.message }); }
   finally { client.release(); }

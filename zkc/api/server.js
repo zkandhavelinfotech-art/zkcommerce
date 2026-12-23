@@ -181,6 +181,7 @@ app.use('/api/reviews',     require('./routes/reviews'));
 app.use('/api/storefront',  require('./routes/storefront'));  // public
 app.use('/api/meta',        require('./routes/meta'));
 app.use('/api/cron',        require('./routes/cron'));
+app.use('/api/billing',     require('./routes/billing').router);
 app.use('/api/admin',       require('./routes/adminRoutes'));
 app.use('/api/upload',      require('./routes/upload'));
 app.use('/api/notify',      require('./routes/notify'));

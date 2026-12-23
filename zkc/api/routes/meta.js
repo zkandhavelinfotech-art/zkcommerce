@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const pool = require('../db');
+const crypto = require('crypto');
 const auth = require('../middleware/auth');
 const { storeFor, fail } = require('./routeHelpers');
 
@@ -460,21 +461,27 @@ router.get('/status', auth, async (req, res) => {
 
 // ── GET /api/meta/webhook & POST /api/meta/webhook ──
 // Meta Webhook Verification and Event Receiver
-router.get('/webhook', (req, res) => {
+router.get('/webhook', async (req, res) => {
   const mode = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
   const challenge = req.query['hub.challenge'];
 
-  if (mode === 'subscribe' && (token === 'zkcommerce_meta_verify_2026' || token === process.env.META_WEBHOOK_VERIFY_TOKEN)) {
+  let valid=token===process.env.META_WEBHOOK_VERIFY_TOKEN;
+  if(!valid&&mode==='subscribe'&&token){try{const {rows}=await pool.query('SELECT settings FROM stores');valid=rows.some(row=>{const settings=typeof row.settings==='string'?JSON.parse(row.settings||'{}'):row.settings||{};return settings.meta?.webhook_verify_token===token})}catch(_){}}
+  if (mode === 'subscribe' && valid) {
     console.log('[Meta Webhook] Verification successful!');
     return res.status(200).send(challenge);
   }
   return res.sendStatus(403);
 });
 
-router.post('/webhook', (req, res) => {
-  console.log('[Meta Webhook] Event received:', JSON.stringify(req.body).slice(0, 200));
-  return res.status(200).send('EVENT_RECEIVED');
+router.post('/webhook', async (req, res) => {
+  try{
+    const payload=req.body||{},entries=payload.entry||[];let stored=0;
+    const stores=(await pool.query('SELECT id,settings FROM stores')).rows.map(row=>({...row,settings:typeof row.settings==='string'?JSON.parse(row.settings||'{}'):row.settings||{}}));
+    for(const entry of entries)for(const change of entry.changes||[]){const value=change.value||{},phoneId=String(value.metadata?.phone_number_id||''),store=stores.find(item=>String(item.settings.meta?.phone_number_id||'')===phoneId);if(!store)continue;const secret=store.settings.meta?.app_secret;if(!secret||!req.rawBody)continue;const received=String(req.get('x-hub-signature-256')||'').replace(/^sha256=/,'');const expected=crypto.createHmac('sha256',secret).update(req.rawBody).digest('hex');if(received.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(received),Buffer.from(expected)))continue;for(const message of value.messages||[]){const text=message.text?.body||message.button?.text||message.interactive?.button_reply?.title||message.interactive?.list_reply?.title;if(!message.id||!text)continue;await pool.query('INSERT INTO whatsapp_inbound_messages(store_id,provider_message_id,from_phone,message) VALUES($1,$2,$3,$4) ON CONFLICT(provider_message_id) DO NOTHING',[store.id,String(message.id),String(message.from||'').slice(0,30),String(text).slice(0,5000)]);stored++;}}
+    return res.status(200).send('EVENT_RECEIVED');
+  }catch(error){console.error('[Meta Webhook] Inbound reply processing failed:',error.message);return res.status(200).send('EVENT_RECEIVED');}
 });
 
 // ── Existing SEO endpoints ──

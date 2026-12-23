@@ -5,7 +5,7 @@ const pool = require('../db');
 /** Rebuild products / categories / pages of one published store from the database (same queries as Publish). */
 async function refreshLiveCatalog(storeId, db = pool) {
   const [products, pages, categories] = await Promise.all([
-    db.query('SELECT p.*,c.name AS category_name,c.image_url AS category_image FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.store_id=$1 AND p.active=true ORDER BY p.featured DESC,p.created_at DESC', [storeId]),
+    db.query('SELECT p.*,c.name AS category_name,c.image_url AS category_image,c.attribute_schema AS category_attribute_schema FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.store_id=$1 AND p.active=true ORDER BY p.featured DESC,p.created_at DESC', [storeId]),
     db.query("SELECT * FROM store_pages WHERE store_id=$1 AND status='published' ORDER BY sort_order,id", [storeId]),
     db.query('SELECT * FROM categories WHERE store_id=$1 ORDER BY sort_order,name,id', [storeId])
   ]);

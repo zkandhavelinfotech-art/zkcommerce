@@ -570,6 +570,102 @@ const MIGRATIONS = [
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`]
   }
+  ,{
+    id: '043_carrier_webhook_events',
+    description: 'Idempotent carrier status, NDR, RTO and cost event imports',
+    sql: [`CREATE TABLE IF NOT EXISTS carrier_webhook_events (
+      id BIGSERIAL PRIMARY KEY,
+      store_id INT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      event_id VARCHAR(160) NOT NULL,
+      awb VARCHAR(64) NOT NULL,
+      event_type VARCHAR(32) NOT NULL,
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(store_id,event_id)
+    )`,
+    'CREATE INDEX IF NOT EXISTS idx_carrier_webhook_awb ON carrier_webhook_events(store_id,awb,received_at DESC)',
+    'ALTER TABLE stores ADD COLUMN IF NOT EXISTS shipping_webhook_secret TEXT',
+    'ALTER TABLE order_fulfillments ADD COLUMN IF NOT EXISTS actual_shipping_cost_source VARCHAR(16)',
+    'ALTER TABLE orders ADD COLUMN IF NOT EXISTS actual_shipping_cost_source VARCHAR(16)']
+  },
+  {
+    id: '044_catalog_accessibility_publish_approvals',
+    description: 'Independent staff publish approvals and structured catalog accessibility attributes',
+    sql: [`CREATE TABLE IF NOT EXISTS store_publish_requests (
+      id BIGSERIAL PRIMARY KEY,
+      store_id INT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      requested_by BIGINT NOT NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'pending',
+      snapshot JSONB NOT NULL,
+      reviewed_by BIGINT,
+      reviewed_at TIMESTAMPTZ,
+      review_note TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    'CREATE INDEX IF NOT EXISTS idx_store_publish_requests_pending ON store_publish_requests(store_id,status,created_at DESC)',
+    "ALTER TABLE categories ADD COLUMN IF NOT EXISTS attribute_schema JSONB NOT NULL DEFAULT '[]'::jsonb",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS attributes JSONB NOT NULL DEFAULT '{}'::jsonb",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS image_alt JSONB NOT NULL DEFAULT '[]'::jsonb"]
+  },
+  {
+    id: '045_whatsapp_campaign_delivery_reporting',
+    description: 'Explicit WhatsApp marketing consent and campaign recipient delivery reporting',
+    sql: [`CREATE TABLE IF NOT EXISTS whatsapp_campaign_deliveries (
+      id BIGSERIAL PRIMARY KEY,
+      store_id INT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      campaign_id BIGINT NOT NULL REFERENCES whatsapp_campaign_drafts(id) ON DELETE CASCADE,
+      customer_key VARCHAR(300) NOT NULL,
+      phone_digits VARCHAR(20),
+      consent_status VARCHAR(24) NOT NULL,
+      status VARCHAR(20) NOT NULL,
+      outbox_id BIGINT,
+      error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(campaign_id,customer_key)
+    )`,
+    'CREATE INDEX IF NOT EXISTS idx_whatsapp_campaign_delivery_report ON whatsapp_campaign_deliveries(store_id,campaign_id,status)',
+    "ALTER TABLE whatsapp_campaign_drafts ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'draft'",
+    'ALTER TABLE whatsapp_campaign_drafts ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ',
+    'ALTER TABLE whatsapp_campaign_drafts ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ',
+    'ALTER TABLE customer_contact_preferences ADD COLUMN IF NOT EXISTS whatsapp_marketing BOOLEAN NOT NULL DEFAULT FALSE']
+  },
+  {
+    id: '046_support_cases_and_whatsapp_replies',
+    description: 'Platform support case management and inbound WhatsApp reply inbox',
+    sql: [`CREATE TABLE IF NOT EXISTS support_cases (
+      id BIGSERIAL PRIMARY KEY, store_id INT REFERENCES stores(id) ON DELETE SET NULL,
+      created_by BIGINT, subject VARCHAR(200) NOT NULL, description TEXT NOT NULL,
+      priority VARCHAR(16) NOT NULL DEFAULT 'normal', status VARCHAR(20) NOT NULL DEFAULT 'open',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE TABLE IF NOT EXISTS support_case_messages (
+      id BIGSERIAL PRIMARY KEY, case_id BIGINT NOT NULL REFERENCES support_cases(id) ON DELETE CASCADE,
+      actor_role VARCHAR(20) NOT NULL, actor_id BIGINT, message TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
+    `CREATE TABLE IF NOT EXISTS whatsapp_inbound_messages (
+      id BIGSERIAL PRIMARY KEY, store_id INT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      provider_message_id VARCHAR(200) NOT NULL UNIQUE, from_phone VARCHAR(30) NOT NULL,
+      message TEXT NOT NULL, received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), inbox_status VARCHAR(20) NOT NULL DEFAULT 'unread'
+    )`,
+    'CREATE INDEX IF NOT EXISTS idx_support_cases_platform ON support_cases(status,priority,updated_at DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_wa_inbound_store_date ON whatsapp_inbound_messages(store_id,inbox_status,received_at DESC)']
+  },
+  {
+    id: '047_saas_subscription_invoices',
+    description: 'Merchant SaaS plan payment links, invoice ledger and recovery state',
+    sql: [`CREATE TABLE IF NOT EXISTS saas_invoices (
+      id BIGSERIAL PRIMARY KEY, store_id INT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      plan_code VARCHAR(30) NOT NULL, amount NUMERIC(10,2) NOT NULL, currency VARCHAR(3) NOT NULL DEFAULT 'INR',
+      status VARCHAR(20) NOT NULL DEFAULT 'pending', period_key VARCHAR(80) NOT NULL,
+      payment_link_id VARCHAR(100), payment_url TEXT, payment_id VARCHAR(100),
+      due_at TIMESTAMPTZ NOT NULL, paid_at TIMESTAMPTZ, recovery_attempts INT NOT NULL DEFAULT 0,
+      last_recovery_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(store_id,period_key)
+    )`,
+    'CREATE INDEX IF NOT EXISTS idx_saas_invoice_recovery ON saas_invoices(status,due_at,last_recovery_at)']
+  }
 ];
 
 let running = null;

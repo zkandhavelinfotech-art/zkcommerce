@@ -111,16 +111,7 @@ async function afterPaid(order) {
     waSender.notifyOrderConfirmed(order.store_id, full, store);
     waSender.notifyLowStock(order.store_id, lowStock);
 
-    try {
-      const shipping = require('../services/shipping');
-      const shipSettings = await shipping.settingsFor(order.store_id);
-      if (shipSettings.enabled && shipSettings.mode === 'api' && shipping.ekartApi.ready(shipSettings)) {
-        const { awb } = await shipping.ekartApi.createShipment(shipSettings, full, store);
-        if (awb) await shipping.assignAwb(order.store_id, order.id, { awb, courier: shipSettings.courier_name });
-      }
-    } catch (shipErr) {
-      console.warn('[Payments AfterPaid] Ekart shipment warning:', shipErr.message);
-    }
+    // Carrier booking is an explicit merchant action after payment/COD and address checks.
   } catch (e) { console.warn('[Payment] after-paid steps failed:', e.message); }
 }
 
@@ -220,7 +211,13 @@ router.post('/razorpay/webhook', async (req, res) => {
     const signature = req.headers['x-razorpay-signature'];
     const expected = crypto.createHmac('sha256', secret).update(req.rawBody || Buffer.alloc(0)).digest('hex');
     if (!safeEqualHex(signature, expected)) return res.status(400).json({ error: 'Invalid webhook signature' });
-    const event = req.body, payment = event?.payload?.payment?.entity, refund = event?.payload?.refund?.entity;
+    const event = req.body, payment = event?.payload?.payment?.entity, refund = event?.payload?.refund?.entity, paymentLink=event?.payload?.payment_link?.entity;
+    if(event.event==='payment_link.paid'&&paymentLink){
+      const invoiceId=Number(paymentLink.notes?.zkc_invoice_id),linkId=String(paymentLink.id||''),paid=Number(paymentLink.amount_paid||paymentLink.amount);
+      if(!Number.isSafeInteger(invoiceId)||invoiceId<1)return res.json({status:'ok',ignored:'not_saas_invoice'});
+      const client=await pool.connect();try{await client.query('BEGIN');const {rows:[invoice]}=await client.query("SELECT * FROM saas_invoices WHERE id=$1 AND payment_link_id=$2 AND status='pending' FOR UPDATE",[invoiceId,linkId]);if(!invoice){await client.query('COMMIT');return res.json({status:'ok',ignored:'invoice_not_pending'});}if(paid!==Math.round(Number(invoice.amount)*100)||paymentLink.currency!=='INR'){await client.query('ROLLBACK');console.warn('[SaaS billing] Payment-link amount mismatch for invoice',invoiceId);return res.json({status:'ok',ignored:'amount_mismatch'});}const {rows:[settled]}=await client.query("UPDATE saas_invoices SET status='paid',payment_id=$1,paid_at=NOW(),updated_at=NOW() WHERE id=$2 AND status='pending' RETURNING store_id,plan_code",[payment?.id||null,invoiceId]);if(settled){const {rows:[store]}=await client.query('SELECT billing_period_end FROM stores WHERE id=$1',[settled.store_id]);const current=store?.billing_period_end?new Date(store.billing_period_end):new Date(),start=current>new Date()?current:new Date(),end=new Date(start);end.setMonth(end.getMonth()+1);await client.query("UPDATE stores SET plan_code=$1,billing_status='active',billing_period_end=$2,billing_due_at=NULL,plan_updated_at=NOW(),updated_at=NOW() WHERE id=$3",[settled.plan_code,end,settled.store_id]);}await client.query('COMMIT');}catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}return res.json({status:'ok'});
+    }
+    if(['payment_link.expired','payment_link.cancelled'].includes(event.event)&&paymentLink?.id){await pool.query("UPDATE saas_invoices SET status=$1,updated_at=NOW() WHERE payment_link_id=$2 AND status='pending'",[event.event.endsWith('expired')?'expired':'failed',paymentLink.id]);return res.json({status:'ok'});}
     if (event.event === 'payment.captured' && payment?.order_id) {
       // Covers shoppers who closed the tab before /verify ran. Validate the signed event's
       // captured amount and currency before allowing it to settle a merchant order.
@@ -273,3 +270,4 @@ router.post('/razorpay/webhook', async (req, res) => {
 
 module.exports = router;
 module.exports.getRazorpayConfig = getRazorpayConfig;
+module.exports.getRazorpay = getRazorpay;
