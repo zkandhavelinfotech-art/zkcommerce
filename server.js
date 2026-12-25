@@ -7,11 +7,12 @@ const fs = require('fs');
 const path = require('path');
 const dotenv = require('dotenv');
 
-// Ensure root .env is loaded
-const envPath = path.join(__dirname, '.env');
-if (fs.existsSync(envPath)) {
-  dotenv.config({ path: envPath });
-}
+// Prefer the matching environment file (for example .env.preview), then fall back to .env.
+// Process-manager variables retain precedence because dotenv does not override existing values.
+const nodeEnv = String(process.env.NODE_ENV || '').trim();
+const candidates = nodeEnv ? [path.join(__dirname, `.env.${nodeEnv}`), path.join(__dirname, '.env')] : [path.join(__dirname, '.env')];
+const envPath = candidates.find(candidate => fs.existsSync(candidate));
+if (envPath) dotenv.config({ path: envPath });
 
 if (fs.existsSync(path.join(__dirname, 'zkc', 'api', 'server.js'))) {
   module.exports = require('./zkc/api/server.js');

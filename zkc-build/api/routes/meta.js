@@ -130,7 +130,7 @@ router.get('/settings', auth, async (req, res) => {
       page_name: meta.page_name || (storeRow.store_name + ' Official'),
       instagram_account_id: meta.instagram_account_id || process.env.META_IG_ACCOUNT_ID || '',
       instagram_handle: meta.instagram_handle || ('@' + (storeRow.slug || 'store')),
-      pixel_id: meta.pixel_id || process.env.META_PIXEL_ID || '',
+      pixel_id: meta.pixel_id || process.env.META_PIXEL_ID || '1036803732257516',
       conversions_api_token: meta.conversions_api_token ? '••••••••' + String(meta.conversions_api_token).slice(-6) : (process.env.META_CAPI_TOKEN ? '••••••••configured' : ''),
       test_event_code: meta.test_event_code || '',
       enable_capi: meta.enable_capi !== false,
@@ -204,6 +204,8 @@ async function saveMetaSettings(req, res) {
     for (const f of textFields) {
       if (body[f] !== undefined) updatedMeta[f] = String(body[f] || '').trim();
     }
+    if (updatedMeta.pixel_id && !/^\d{5,24}$/.test(String(updatedMeta.pixel_id)))
+      return res.status(400).json({ error: 'Meta Pixel ID must contain 5 to 24 digits' });
 
     // Secrets: only update if new unmasked string provided
     if (body.app_secret && !body.app_secret.startsWith('••••')) {

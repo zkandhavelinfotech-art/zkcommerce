@@ -15,6 +15,8 @@ const { renderStore } = require('../store-renderer');
 const { templates, configFor, demoSnapshot } = require('../store-templates');
 const { scaffoldDefaultPages } = require('../services/defaultPages');
 
+function metaPixelIdForStoreSettings(settings){if(typeof settings==='string'){try{settings=JSON.parse(settings)}catch(_){settings={}}}const id=String(settings?.meta?.pixel_id||process.env.META_PIXEL_ID||'1036803732257516').trim();return /^\d{5,24}$/.test(id)?id:'';}
+
 // Public catalog used by the new merchant setup wizard.
 router.get('/templates', (_req, res) => res.json({ templates: templates.map(t => ({ ...t, starter_fields: configFor(t).fields })) }));
 
@@ -226,7 +228,7 @@ async function buildStoreSnapshot(db, store) {
     db.query("SELECT * FROM store_pages WHERE store_id=$1 AND status='published' ORDER BY sort_order,id",[store.id]),
     db.query("SELECT * FROM categories WHERE store_id=$1 ORDER BY sort_order,name,id",[store.id])
   ]);
-  return { version:1,published_at:new Date().toISOString(),store:{store_name:store.store_name,slug:store.slug,custom_domain:store.custom_domain,tagline:store.tagline,hero_headline:store.hero_headline,hero_subtext:store.hero_subtext,hero_cta_text:store.hero_cta_text,primary_colour:store.primary_colour,bg_colour:store.bg_colour,accent_colour:store.accent_colour,logo_url:store.logo_url,whatsapp_number:store.whatsapp_number,instagram_handle:store.instagram_handle,address:store.address,city:store.city,state:store.state},theme_config:store.theme_config||{},products:products.rows,pages:pages.rows,categories:categories.rows };
+  return { version:1,published_at:new Date().toISOString(),meta_pixel_id:metaPixelIdForStoreSettings(store.settings),store:{store_name:store.store_name,slug:store.slug,custom_domain:store.custom_domain,tagline:store.tagline,hero_headline:store.hero_headline,hero_subtext:store.hero_subtext,hero_cta_text:store.hero_cta_text,primary_colour:store.primary_colour,bg_colour:store.bg_colour,accent_colour:store.accent_colour,logo_url:store.logo_url,whatsapp_number:store.whatsapp_number,instagram_handle:store.instagram_handle,address:store.address,city:store.city,state:store.state},theme_config:store.theme_config||{},products:products.rows,pages:pages.rows,categories:categories.rows };
 }
 
 // Staff publish requests capture a reviewed draft; a different owner identity must approve it.
@@ -295,7 +297,7 @@ router.post('/:id/publish', auth, async (req, res) => {
       client.query("SELECT * FROM store_pages WHERE store_id=$1 AND status='published' ORDER BY sort_order,id",[store.id]),
       client.query("SELECT * FROM categories WHERE store_id=$1 ORDER BY sort_order,name,id",[store.id])
     ]);
-    const snapshot = { version: 1, published_at: new Date().toISOString(), store: { store_name:store.store_name,slug:store.slug,custom_domain:store.custom_domain,tagline:store.tagline,hero_headline:store.hero_headline,hero_subtext:store.hero_subtext,hero_cta_text:store.hero_cta_text,primary_colour:store.primary_colour,bg_colour:store.bg_colour,accent_colour:store.accent_colour,logo_url:store.logo_url,whatsapp_number:store.whatsapp_number,instagram_handle:store.instagram_handle,address:store.address,city:store.city,state:store.state }, theme_config:store.theme_config||{}, products:products.rows, pages:pages.rows, categories:categories.rows };
+    const snapshot = { version: 1, published_at: new Date().toISOString(), meta_pixel_id:metaPixelIdForStoreSettings(store.settings), store: { store_name:store.store_name,slug:store.slug,custom_domain:store.custom_domain,tagline:store.tagline,hero_headline:store.hero_headline,hero_subtext:store.hero_subtext,hero_cta_text:store.hero_cta_text,primary_colour:store.primary_colour,bg_colour:store.bg_colour,accent_colour:store.accent_colour,logo_url:store.logo_url,whatsapp_number:store.whatsapp_number,instagram_handle:store.instagram_handle,address:store.address,city:store.city,state:store.state }, theme_config:store.theme_config||{}, products:products.rows, pages:pages.rows, categories:categories.rows };
     const updated = await client.query(
       `UPDATE stores SET published_snapshot=$2::jsonb,status=CASE WHEN status='live' THEN 'live' ELSE 'published' END,published_at=NOW(),updated_at=NOW() WHERE id=$1 RETURNING id,slug,status,published_at`,
       [store.id,JSON.stringify(snapshot)]
@@ -505,6 +507,7 @@ router.post('/:id/publish-portal', auth, async (req, res) => {
     const snapshot = {
       version: 1,
       published_at: new Date().toISOString(),
+      meta_pixel_id: metaPixelIdForStoreSettings(store.settings),
       store: {
         store_name: store.store_name, slug: store.slug, custom_domain: store.custom_domain,
         tagline: store.tagline, hero_headline: store.hero_headline, hero_subtext: store.hero_subtext,

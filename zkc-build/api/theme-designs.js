@@ -685,7 +685,7 @@ window.zkQVClose=function(){document.getElementById('zkQV').classList.remove('op
 document.addEventListener('keydown',function(e){if(e.key==='Escape')zkQVClose()});})();</script>`;
 
   const script = `<script>(function(){var t;window.zkToast=function(m){var el=document.getElementById('zkToast');if(!el)return;el.textContent=m;el.classList.add('show');clearTimeout(t);t=setTimeout(function(){el.classList.remove('show')},2800)};
-window.zkAdd=function(id,qty,vid){var n=Math.max(1,qty||1);for(var i=0;i<n;i++){if(addCart(id,vid)===false)return false}zkToast('🛒 Added to cart');if(typeof openCheckout==='function')openCheckout();return true};
+window.zkAdd=function(id,qty,vid){var n=Math.max(1,qty||1);for(var i=0;i<n;i++){if(addCart(id,vid)===false)return false}zkToast('🛒 Added to cart');return true};
 window.zkQtyValue=function(){var el=document.getElementById('qtyDisplay');return el?Number(el.textContent)||1:1};
 window.zkQty=function(d){var el=document.getElementById('qtyDisplay');if(el)el.textContent=String(Math.max(1,Math.min(99,zkQtyValue()+d)))};
 window.zkThumb=function(btn,src){var img=document.getElementById('mainImage');if(img)img.src=src;document.querySelectorAll('.detail-thumb').forEach(function(x){x.classList.toggle('active',x===btn)})};

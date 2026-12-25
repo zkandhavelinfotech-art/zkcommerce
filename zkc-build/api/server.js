@@ -272,7 +272,9 @@ async function serveStore(req, res, identifier, subpath = '/', basePathOverride 
   const canonicalPath = `${basePath || ''}${cleanSubpath === '/' ? '/' : cleanSubpath}`;
   const canonicalUrl = `${req.protocol}://${req.get('host')}${canonicalPath}`;
   const {rows:flashSales}=await pool.query('SELECT product_ids,discount_percent,starts_at,ends_at FROM flash_sales WHERE store_id=$1 AND active=true AND starts_at<=NOW() AND ends_at>NOW()',[store.id]);
-  res.type('html').send(renderStore(snapshot, { page, product, collection, template, showContact: !page, basePath, canonicalUrl, flashSales }));
+  let storeSettings=store.settings;if(typeof storeSettings==='string'){try{storeSettings=JSON.parse(storeSettings)}catch(_){storeSettings={}}}
+  const metaPixelId=storeSettings?.meta?.pixel_id||process.env.META_PIXEL_ID||snapshot.meta_pixel_id||'';
+  res.type('html').send(renderStore(snapshot, { page, product, collection, template, showContact: !page, basePath, canonicalUrl, flashSales, metaPixelId }));
 }
 
 const xmlEscape = value => String(value || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
