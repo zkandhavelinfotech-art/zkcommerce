@@ -21,4 +21,22 @@ process.env.APP_ENV = mode;
 // Stage and preview behave like production for libraries (SSL, caching); APP_ENV keeps the real name.
 process.env.NODE_ENV = mode === 'development' ? 'development' : 'production';
 
+// Hosting panels sometimes inject the local development URL into production
+// environments. Never publish a loopback URL to storefront/browser config.
+if (mode !== 'development') {
+  const domain = String(process.env.STORE_BASE_DOMAIN || 'zkcommerce.in')
+    .trim().replace(/^https?:\/\//i, '').split('/')[0].replace(/:\d+$/, '');
+  const publicOrigin = `https://${domain || 'zkcommerce.in'}`;
+  const isLoopbackUrl = value => {
+    try {
+      const hostname = new URL(value).hostname.toLowerCase();
+      return hostname === 'localhost' || hostname === '::1' || /^127(?:\.\d{1,3}){3}$/.test(hostname);
+    } catch (_) {
+      return false;
+    }
+  };
+  if (isLoopbackUrl(process.env.FRONTEND_URL)) process.env.FRONTEND_URL = publicOrigin;
+  if (isLoopbackUrl(process.env.API_URL)) process.env.API_URL = `${publicOrigin}/api`;
+}
+
 module.exports = { mode };

@@ -4,7 +4,7 @@
   "description": "ZKCommerce v4.1 Production API — ZKanadavel Infotech",
   "main": "zkc-build/api/server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node server.js --env=preview",
     "dev": "node server.js",
     "db:migrate": "node zkc-build/deployment/scripts/neon-migrate.js",
     "db:migrate:mysql": "node legacy/sprint-1-4/database/migrate-mysql.js",
