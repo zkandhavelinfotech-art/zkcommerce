@@ -22,11 +22,18 @@ const codePaths = [
   'commerce.php',
   'whatsapp_orders.php',
   'migrate.php',
+  'setup.php',
   'web.config',
   '.htaccess',
   'api',
   'merchant',
-  'store-builder'
+  'store-builder',
+  'clients/smeram/index.html',
+  'clients/smeram/merchant',
+  'clients/smeram/store-builder',
+  'clients/smeram/auth',
+  'clients/smeram/assets',
+  'clients/smeram/zk-env.js'
 ];
 
 function copyPath(relativePath) {
@@ -35,7 +42,7 @@ function copyPath(relativePath) {
   const destination = path.join(patchDir, relativePath);
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   const stat = fs.statSync(source);
-  if (stat.isDirectory()) fs.cpSync(source, destination, { recursive: true });
+  if (stat.isDirectory()) fs.cpSync(source, destination, { recursive: true, filter: item => !/(^|[\\/])uploads([\\/]|$)/i.test(path.relative(source,item)) });
   else fs.copyFileSync(source, destination);
   return relativePath;
 }

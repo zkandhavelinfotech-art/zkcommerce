@@ -1,4 +1,5 @@
 const router = require('express').Router();
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { exportStoreDeployment, exportDbMigration, PHP_PARTS } = require('../services/deployment-exporter');
@@ -485,26 +486,35 @@ router.put('/:id/deployment-settings/:env', auth, async (req, res) => {
 
 // POST /api/stores/:id/publish-portal — publish snapshot, then build the selected environment's package
 router.post('/:id/publish-portal', auth, async (req, res) => {
+  if(req.user.kind==='staff')return res.status(403).json({error:'Staff must request independent publish approval.'});
   if(req.body?.preview_reviewed!==true)return res.status(400).json({error:'Review the current storefront preview before publishing'});
   const env = deploySettings.normalizeEnv(req.body.env) || 'production';
-  const client = await pool.connect();
-  let committed = false, released = false;
-  const release = () => { if (!released) { released = true; client.release(); } };
+  if ((req.body.technology && req.body.technology !== 'php') || (req.body.provider && req.body.provider !== 'godaddy'))
+    return res.status(400).json({error:'Store publishing currently supports PHP + MySQL packages for GoDaddy, cPanel, or Plesk.'});
+  let store, data, snapshot, originalFingerprint;
   try {
-    await client.query('BEGIN');
-    const { rows } = await client.query('SELECT * FROM stores WHERE id=$1 AND merchant_id=$2 FOR UPDATE', [req.params.id, req.user.id]);
-    if (!rows.length) { await client.query('ROLLBACK'); release(); return res.status(404).json({ error: 'Store not found' }); }
-    const store = rows[0];
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query('SELECT * FROM stores WHERE id=$1 AND merchant_id=$2 FOR UPDATE', [req.params.id, req.user.id]);
+      if (!rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Store not found' }); }
+      store = rows[0];
 
     // Only production owns the store's real custom domain; other environments keep theirs in deployment settings.
     if (env === 'production' && req.body.custom_domain !== undefined) {
       const cd = String(req.body.custom_domain || '').trim().toLowerCase();
-      await client.query('UPDATE stores SET custom_domain=$1 WHERE id=$2', [cd || null, store.id]);
+      if (cd && !/^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(cd)) {
+        await client.query('ROLLBACK'); client.release(); return res.status(400).json({error:'Enter a valid custom domain without https:// or a path'});
+      }
+      if (cd) {
+        const conflict = await client.query('SELECT id FROM stores WHERE lower(custom_domain)=lower($1) AND id<>$2',[cd,store.id]);
+        if (conflict.rows.length) { await client.query('ROLLBACK'); client.release(); return res.status(409).json({error:'Custom domain is already connected to another store'}); }
+      }
       store.custom_domain = cd || null;
     }
 
-    const data = await loadPackageData(store.id, client);
-    const snapshot = {
+      data = await loadPackageData(store.id, client);
+      snapshot = {
       version: 1,
       published_at: new Date().toISOString(),
       meta_pixel_id: metaPixelIdForStoreSettings(store.settings),
@@ -517,39 +527,113 @@ router.post('/:id/publish-portal', auth, async (req, res) => {
       },
       theme_config: store.theme_config || {},
       ...data
-    };
-    const updated = await client.query(
-      `UPDATE stores SET published_snapshot=$2::jsonb,status=CASE WHEN status='live' THEN 'live' ELSE 'published' END,published_at=NOW(),updated_at=NOW() WHERE id=$1 RETURNING id,slug,status,custom_domain,published_at`,
-      [store.id, JSON.stringify(snapshot)]
-    );
-    await client.query('COMMIT');
-    committed = true;
-    release();
+      };
+      originalFingerprint = JSON.stringify({store:snapshot.store,meta_pixel_id:snapshot.meta_pixel_id,theme_config:snapshot.theme_config,products:data.products,pages:data.pages,categories:data.categories,coupons:data.coupons,shipping_rates:data.shipping_rates});
+      await client.query('ROLLBACK');
+    } catch(error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      throw error;
+    } finally { client.release(); }
+
+    if(!data.products.length)return res.status(400).json({error:'Add at least one active product before building a storefront release.'});
+    const currentSettings=await deploySettings.loadSettings(store.id,req.user.id);
+    const currentEnv=deploySettings.resolvedEnv(currentSettings.settings,env);
+    const dbInput={type:req.body.db_type||currentEnv.db?.type||'mysql',host:req.body.db_host||currentEnv.db?.host||'',name:req.body.db_name||currentEnv.db?.name||'',user:req.body.db_user||currentEnv.db?.user||'',password:req.body.db_password||currentEnv.db?.password||''};
+    if(String(dbInput.type).toLowerCase()!=='mysql')return res.status(400).json({error:'This release workflow currently supports MySQL or MariaDB packages.'});
+    if(!dbInput.host||!dbInput.name||!dbInput.user||!dbInput.password)return res.status(400).json({error:'Complete the MySQL host, database name, database user, and password before building this release.'});
+
+    // Build the versioned artifact first. A failure here must leave the published snapshot untouched.
+    const deployment = await buildPackage(store, req.user.id, { ...req.body, env, technology:'php', provider:'godaddy' }, data);
+    let upload = null;
+
+    const publishClient = await pool.connect();
+    try {
+      await publishClient.query('BEGIN');
+      const {rows:currentRows}=await publishClient.query('SELECT * FROM stores WHERE id=$1 AND merchant_id=$2 FOR UPDATE',[store.id,req.user.id]);
+      if(!currentRows.length){await publishClient.query('ROLLBACK');return res.status(404).json({error:'Store not found'});}
+      const currentStore=currentRows[0];
+      if(env==='production'&&req.body.custom_domain!==undefined)currentStore.custom_domain=store.custom_domain;
+      const currentData=await loadPackageData(store.id,publishClient);
+      const currentFingerprint=JSON.stringify({store:{store_name:currentStore.store_name,slug:currentStore.slug,custom_domain:currentStore.custom_domain,tagline:currentStore.tagline,hero_headline:currentStore.hero_headline,hero_subtext:currentStore.hero_subtext,hero_cta_text:currentStore.hero_cta_text,primary_colour:currentStore.primary_colour,bg_colour:currentStore.bg_colour,accent_colour:currentStore.accent_colour,logo_url:currentStore.logo_url,whatsapp_number:currentStore.whatsapp_number,instagram_handle:currentStore.instagram_handle,address:currentStore.address,city:currentStore.city,state:currentStore.state},meta_pixel_id:metaPixelIdForStoreSettings(currentStore.settings),theme_config:currentStore.theme_config||{},products:currentData.products,pages:currentData.pages,categories:currentData.categories,coupons:currentData.coupons,shipping_rates:currentData.shipping_rates});
+      if(currentFingerprint!==originalFingerprint){await publishClient.query('ROLLBACK');return res.status(409).json({error:'The draft changed while its package was building. Review the latest draft and build the release again.',deployment});}
+      if(req.body.upload){
+        try { upload=await uploadPackage(req,env,deployment,undefined,{recordBackup:false}); }
+        catch(error){await publishClient.query('ROLLBACK');return res.status(502).json({error:'Release package built, but FTP upload failed. The published snapshot was left unchanged.',upload:{error:error.message},deployment});}
+        if(upload?.error){await publishClient.query('ROLLBACK');return res.status(502).json({error:'Release package built, but FTP upload failed. The published snapshot was left unchanged.',upload,deployment});}
+        let deploymentSettings=currentStore.deployment_settings||{};
+        if(typeof deploymentSettings==='string'){try{deploymentSettings=JSON.parse(deploymentSettings)}catch(_){deploymentSettings={}}}
+        deploymentSettings.environments=deploymentSettings.environments||{};
+        deploymentSettings.environments[env]=deploymentSettings.environments[env]||{};
+        const backups=deploymentSettings.environments[env].deployment_backups||[];
+        deploymentSettings.environments[env].deployment_backups=[upload.backup,...backups.filter(item=>item.id!==upload.backup.id)].slice(0,15);
+        await publishClient.query('UPDATE stores SET deployment_settings=$2::jsonb WHERE id=$1',[store.id,JSON.stringify(deploymentSettings)]);
+      }
+      if(env==='production'&&req.body.custom_domain!==undefined)await publishClient.query('UPDATE stores SET custom_domain=$2 WHERE id=$1',[store.id,store.custom_domain]);
+      const updated = await publishClient.query(
+        `UPDATE stores SET published_snapshot=$2::jsonb,status=CASE WHEN status='live' THEN 'live' ELSE 'published' END,published_at=NOW(),updated_at=NOW() WHERE id=$1 RETURNING id,slug,status,custom_domain,published_at`,
+        [store.id, JSON.stringify(snapshot)]
+      );
+      const {rows:[version]}=await publishClient.query('INSERT INTO store_publish_snapshots(store_id,published_snapshot,published_by) VALUES($1,$2::jsonb,$3) RETURNING id,created_at',[store.id,JSON.stringify(snapshot),req.user.id]);
+      await publishClient.query('COMMIT');
+      store={...store,...updated.rows[0]};
+      snapshot.snapshot_id=version.id;
+    } catch(error) {
+      await publishClient.query('ROLLBACK').catch(()=>{});
+      throw error;
+    } finally { publishClient.release(); }
 
     if (env !== 'production' && req.body.custom_domain !== undefined) {
       await deploySettings.saveEnvironment(store.id, req.user.id, env, { custom_domain: req.body.custom_domain });
     }
-    const deployment = await buildPackage({ ...store, ...updated.rows[0] }, req.user.id, { ...req.body, env }, data);
     const envDomain = env === 'production' ? store.custom_domain : req.body.custom_domain;
-    // { upload: true } also sends the freshly built package to this environment's saved FTP server.
-    let upload = null;
-    if (req.body.upload) {
-      try { upload = await uploadPackage(req, env, deployment); }
-      catch (e) { upload = { error: e.message }; }
-    }
     res.json({
       success: true,
-      store: updated.rows[0],
+      store,
       published_snapshot: snapshot,
       deployment,
       upload,
       live_url: deployment.site_url || (envDomain ? 'https://' + envDomain : '/store/' + store.slug)
     });
   } catch (e) {
-    if (!committed) await client.query('ROLLBACK').catch(() => {});
-    release();
     sendError(res, e);
   }
+});
+
+// Non-secret release readiness report. Values are checked without echoing database or payment credentials.
+router.post('/:id/deployment-preflight', auth, async (req,res)=>{
+  try {
+    const {rows:[store]}=await pool.query('SELECT * FROM stores WHERE id=$1 AND merchant_id=$2',[req.params.id,req.user.id]);
+    if(!store)return res.status(404).json({error:'Store not found'});
+    const env=deploySettings.normalizeEnv(req.body?.env)||'production';
+    const loaded=await deploySettings.loadSettings(store.id,req.user.id);
+    const saved=deploySettings.resolvedEnv(loaded.settings,env),input=req.body||{};
+    const db={type:input.db_type||saved.db?.type||'mysql',host:input.db_host||saved.db?.host||'',port:input.db_port||saved.db?.port||'3306',name:input.db_name||saved.db?.name||'',user:input.db_user||saved.db?.user||'',password:input.db_password||saved.db?.password||''};
+    const data=await loadPackageData(store.id);
+    const checks=[];
+    const add=(id,label,ok,level='block',detail='')=>checks.push({id,label,level,ok,detail});
+    add('target','PHP + MySQL GoDaddy target',input.technology==='php'||!input.technology, 'block');
+    add('catalog','At least one active product',data.products.length>0,'block',data.products.length?`${data.products.length} active product(s)`: 'Add an active product before launch.');
+    add('database-type','MySQL or MariaDB selected',String(db.type).toLowerCase()==='mysql','block','This PHP release workflow currently builds MySQL packages.');
+    add('database-host','Database host configured',!!String(db.host).trim(),'block');
+    add('database-name','Database name configured',!!String(db.name).trim(),'block');
+    add('database-user','Database user configured',!!String(db.user).trim(),'block');
+    add('database-password','Database password configured',!!String(db.password).trim(),'block');
+    add('database-connectivity','Target database connection verified',false,'warn','This app cannot test the remote cPanel database from here. After upload, confirm the package test-db.php reports a successful connection.');
+    const domain=env==='production'?(input.custom_domain||store.custom_domain||saved.custom_domain):input.custom_domain||saved.custom_domain;
+    add('domain','Custom domain selected',!!domain,'warn','You can use the store URL while DNS is being connected.');
+    const policySlugs=new Set(data.pages.map(p=>String(p.slug||'')));
+    const policies=['privacy-policy','terms-of-service','refund-policy','shipping-policy'];
+    const missingPolicies=policies.filter(slug=>!policySlugs.has(slug));
+    add('policies','Core policy pages present',!missingPolicies.length,'warn',missingPolicies.length?'Missing: '+missingPolicies.join(', '):'Review the generated policy text for your business.');
+    add('policy-review','Policy and contact details reviewed',false,'warn','Generated policy text is a starting point and needs your business details and review.');
+    const paymentCfg=saved.payments||{},onlineRequested=(store.theme_config?.checkout||{}).razorpay!==false;
+    const keyId=paymentCfg.key_id||(env==='production'?process.env.RAZORPAY_LIVE_KEY_ID:process.env.RAZORPAY_TEST_KEY_ID);
+    const keySecret=paymentCfg.key_secret||(env==='production'?process.env.RAZORPAY_LIVE_KEY_SECRET:process.env.RAZORPAY_TEST_KEY_SECRET);
+    add('payments','Online payment credentials available',!onlineRequested||!!(keyId&&keySecret),'warn',onlineRequested?'If online payment is enabled, configure matching Razorpay keys for this environment.':'Online payment is not enabled in this storefront draft.');
+    add('shipping','Shipping rates configured',data.shipping_rates.some(rate=>rate.active!==false),'warn','Review serviceable areas, delivery charges, and free-shipping rules.');
+    const blockers=checks.filter(check=>check.level==='block'&&!check.ok).length;
+    res.json({env,target:'PHP + MySQL · GoDaddy / cPanel / Plesk',ready:blockers===0,blockers,warnings:checks.filter(check=>check.level==='warn'&&!check.ok).length,checks});
+  }catch(error){sendError(res,error);}
 });
 
 // POST /api/stores/:id/deployment-package — build a versioned ZIP (php | nodejs | static) without re-publishing
@@ -817,13 +901,20 @@ async function savedFtpFor(req, env) {
 }
 
 // Upload a built package with the saved FTP settings.
-async function uploadPackage(req, env, deployment, ftpCfg) {
+async function uploadPackage(req, env, deployment, ftpCfg, {recordBackup=true}={}) {
   ftpCfg = ftpCfg || await savedFtpFor(req, env);
   let result;
-  try { result = await ftpDeployer.uploadDirectory(ftpCfg, deployment.upload_dir, { skipEnv: deployment.technology === 'nodejs' }); }
+  const backupId=`${env}-${deployment.technology}-${deployment.version}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  try { result = await ftpDeployer.uploadDirectory(ftpCfg, deployment.upload_dir, { skipEnv: deployment.technology === 'nodejs', backupId }); }
   catch (e) { throw Object.assign(new Error('Upload failed: ' + ftpDeployer.friendlyError(e)), { status: 400 }); }
   const label = deployment.part === 'frontend' ? 'Frontend ' : deployment.part === 'backend' ? 'Backend + API ' : '';
-  return { ...result, message: `Uploaded ${label}v${deployment.version} (${result.files} files, ${(result.bytes / 1048576).toFixed(1)} MB) to ${ftpCfg.host}${result.remote_path}` };
+  const {backup_files,...uploadResult}=result;
+  const backup={id:result.backup_id,version:deployment.version,technology:deployment.technology,created_at:new Date().toISOString(),remote_path:result.backup_remote_path,file_count:result.files,backed_up_file_count:result.backed_up_file_count,created_file_count:result.created_file_count,ftp_host:ftpCfg.host,ftp_path:ftpCfg.path};
+  if(recordBackup){
+    const loaded=await deploySettings.loadSettings(req.params.id,req.user.id);
+    if(loaded){const settings=loaded.settings,envSettings=settings.environments[env]||{};envSettings.deployment_backups=[backup,...(envSettings.deployment_backups||[]).filter(item=>item.id!==backup.id)].slice(0,15);settings.environments[env]=envSettings;await deploySettings.persist(req.params.id,settings);}
+  }
+  return { ...uploadResult, backup, message: `Uploaded ${label}v${deployment.version} (${result.files} files, ${(result.bytes / 1048576).toFixed(1)} MB) to ${ftpCfg.host}${result.remote_path}; backup ${backup.id} created.` };
 }
 
 // POST /api/stores/:id/deploy-ftp/upload — build a new version and upload it with the saved FTP settings
@@ -838,6 +929,21 @@ router.post('/:id/deploy-ftp/upload', auth, async (req, res) => {
     const result = await uploadPackage(req, env, deployment, ftpCfg);
     res.json({ success: true, deployment, ...result });
   } catch (e) { res.status(e.status || 500).json({ error: e.message, deployment }); }
+});
+
+router.post('/:id/deploy-ftp/restore', auth, async(req,res)=>{
+  try{
+    const env=deploySettings.normalizeEnv(req.body?.env)||'production';
+    const backupId=String(req.body?.backup_id||'');
+    const loaded=await deploySettings.loadSettings(req.params.id,req.user.id);
+    if(!loaded)return res.status(404).json({error:'Store not found'});
+    const envSettings=loaded.settings.environments[env]||{};
+    const backup=(envSettings.deployment_backups||[]).find(item=>item.id===backupId);
+    if(!backup)return res.status(404).json({error:'Release backup not found for this store and environment.'});
+    const ftpCfg=await savedFtpFor(req,env);
+    const result=await ftpDeployer.restoreDirectory(ftpCfg,backup);
+    res.json({success:true,...result,message:`Restored ${result.restored_file_count} files from release ${backup.version} backup ${backup.id}.`});
+  }catch(error){sendError(res,error);}
 });
 
 // POST /api/stores/:id/deploy-github

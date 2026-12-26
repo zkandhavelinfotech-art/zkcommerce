@@ -1,5 +1,7 @@
 const fs = require('fs');
 const path = require('path');
+const { generateMigratePhp } = require('../../api/services/deployment-exporter');
+const zkEnv = require('../../api/services/zk-env');
 
 function buildBundle() {
   console.log('=== BUILDING GODADDY WINDOWS BUNDLE FOR SMERAM-NATURALS.IN ===\n');
@@ -84,6 +86,24 @@ function buildBundle() {
     console.log(`✅ Copied ${backendFiles.length} PHP backend endpoints, Swagger UI, OpenAPI & SQL scripts to ${bundleDir}`);
   }
 
+  // Build setup.php from the current migration registry, not the historical hand-maintained PHP copy.
+  const latestSetup = generateMigratePhp([], '4.4.0', 'production');
+  fs.writeFileSync(path.join(bundleDir, 'migrate.php'), latestSetup, 'utf8');
+  fs.writeFileSync(path.join(bundleDir, 'setup.php'), latestSetup, 'utf8');
+
+  // Keep Smeram's client-specific merchant portal and Store Builder in the same release bundle.
+  const smeramSource = path.join(__dirname, '../../clients/smeram');
+  const smeramTarget = path.join(bundleDir, 'clients/smeram');
+  fs.mkdirSync(smeramTarget,{recursive:true});
+  fs.copyFileSync(path.join(smeramSource,'index.html'),path.join(smeramTarget,'index.html'));
+  for (const folder of ['merchant', 'store-builder', 'auth', 'assets']) {
+    const source = path.join(smeramSource, folder);
+    if (fs.existsSync(source)) fs.cpSync(source, path.join(smeramTarget, folder), { recursive: true, force: true, filter: item => !/(^|[\\/])uploads([\\/]|$)/i.test(path.relative(source,item)) });
+  }
+  const sharedEnv = zkEnv.zkEnvScript({env:'prod',siteUrl:'https://smeram-naturals.in',backendUrl:'https://smeram-naturals.in/smeram-backend-api',php:true});
+  fs.writeFileSync(path.join(bundleDir,'zk-env.js'),sharedEnv,'utf8');
+  fs.writeFileSync(path.join(smeramTarget, 'zk-env.js'), sharedEnv,'utf8');
+
   // 5. Create api/ gateway for /api/* requests on GoDaddy
   const apiDir = path.join(bundleDir, 'api');
   fs.mkdirSync(apiDir, { recursive: true });
@@ -126,6 +146,10 @@ require_once __DIR__ . '/../api.php';
         </defaultDocument>
         <rewrite>
             <rules>
+                <rule name="ZKCommerce Database Setup" stopProcessing="true">
+                    <match url="^setup/?$" />
+                    <action type="Rewrite" url="setup.php" />
+                </rule>
                 <rule name="ZKCommerce API Routing" stopProcessing="true">
                     <match url="^api/(.*)$" />
                     <action type="Rewrite" url="api.php?route={R:1}" />
@@ -145,6 +169,7 @@ require_once __DIR__ . '/../api.php';
     </system.webServer>
 </configuration>`;
   fs.writeFileSync(path.join(bundleDir, 'web.config'), webConfigContent, 'utf8');
+  fs.writeFileSync(path.join(bundleDir, '.htaccess'), 'DirectoryIndex index.html index.php\nOptions -Indexes\n<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteRule ^setup/?$ setup.php [QSA,L]\nRewriteRule ^api/(.*)$ api.php?route=$1 [QSA,L]\n</IfModule>\n', 'utf8');
   console.log('✅ Generated web.config with API rewrite rules for GoDaddy Windows IIS');
 
   console.log('\n======================================================');

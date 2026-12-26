@@ -111,6 +111,7 @@ function publicView(settings) {
       has_admin_password: !!e.admin_password,
       ftp_tested_at: e.ftp_tested_at || null,
       last_package: e.last_package || null,
+      deployment_backups: Array.isArray(e.deployment_backups) ? e.deployment_backups : [],
       builds: buildHistory(e),
       last_migration: e.last_migration || null
     };

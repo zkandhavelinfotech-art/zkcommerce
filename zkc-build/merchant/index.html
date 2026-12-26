@@ -2894,6 +2894,7 @@
 
     function updateStoreHeader() {
       if (!currentStore) return;
+      if (window.zkSetStoreFavicon) window.zkSetStoreFavicon(currentStore);
       document.getElementById('overviewStoreName').textContent = currentStore.store_name;
       const badge = document.getElementById('storeStatusBadge');
       badge.textContent = currentStore.status || 'live';

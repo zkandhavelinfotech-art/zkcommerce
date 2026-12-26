@@ -7,8 +7,9 @@ const fs = require('fs');
 const path = require('path');
 const dotenv = require('dotenv');
 
-// Resolve the requested app environment before loading values. The deployable API
-// source lives under zkc/, while this entry point lives at the repository root.
+// GoDaddy starts the repository-root package, which delegates to the API in zkc/.
+// Resolve that environment before loading values so the live preview app reads
+// zkc/.env.preview; .env is reserved for local development.
 // Process-manager variables retain precedence because dotenv does not override them.
 const envArg = process.argv.find(arg => arg.startsWith('--env='));
 const aliases = { dev: 'development', staging: 'stage', prod: 'production' };
@@ -21,8 +22,7 @@ const envFile = appEnv === 'development' ? '.env' : `.env.${appEnv}`;
 const candidates = [
   path.join(__dirname, 'zkc', envFile),
   path.join(__dirname, 'zkc-build', envFile),
-  path.join(__dirname, envFile),
-  ...(appEnv === 'development' ? [] : [path.join(__dirname, '.env')])
+  path.join(__dirname, envFile)
 ];
 const envPath = candidates.find(candidate => fs.existsSync(candidate));
 if (envPath) dotenv.config({ path: envPath });

@@ -1,278 +1,145 @@
-/**
- * ZKCommerce v4.1 -- Health Check Script
- * Validates: DB, Redis, API, Razorpay, WhatsApp, R2, Email
- * Usage: node deployment/scripts/health-check.js [environment]
- */
 'use strict';
 
-const http   = require('http');
-const https  = require('https');
-const { Client } = require('pg');
-const path   = require('path');
-const fs     = require('fs');
+const fs = require('fs');
+const path = require('path');
+const https = require('https');
+const http = require('http');
+const dotenv = require('dotenv');
 
-// Load env
-const env = process.argv[2] || process.env.NODE_ENV || 'development';
-const envFile = path.join(__dirname, '../environments', `.env.${env}`);
-if (fs.existsSync(envFile)) {
-  require('dotenv').config({ path: envFile });
-} else {
-  require('dotenv').config();
+const args = process.argv.slice(2);
+const aliases = { dev: 'development', staging: 'stage', prod: 'production' };
+const envArg = args.find(arg => !arg.startsWith('--'));
+const requestedEnv = String(envArg || process.env.APP_ENV || process.env.NODE_ENV || 'development').trim().toLowerCase();
+const env = aliases[requestedEnv] || requestedEnv;
+if (!['development', 'stage', 'preview', 'production'].includes(env)) {
+  console.error('Environment must be development, stage, preview or production.');
+  process.exit(2);
 }
 
-const LOG = {
-  pass: (msg) => console.log(`  \x1b[32m[PASS]\x1b[0m ${msg}`),
-  fail: (msg) => console.log(`  \x1b[31m[FAIL]\x1b[0m ${msg}`),
-  warn: (msg) => console.log(`  \x1b[33m[WARN]\x1b[0m ${msg}`),
-  info: (msg) => console.log(`  \x1b[36m[INFO]\x1b[0m ${msg}`),
-};
+const appRoot = path.resolve(__dirname, '../..');
+const envFile = env === 'development' ? '.env' : '.env.' + env;
+const envPath = path.join(appRoot, envFile);
+if (fs.existsSync(envPath)) dotenv.config({ path: envPath });
 
-const results = { pass: 0, fail: 0, warn: 0 };
-
+const results = { pass: 0, fail: 0, warn: 0, info: 0 };
 function record(type, label, detail) {
   results[type]++;
-  LOG[type](`${label}${detail ? ' -- ' + detail : ''}`);
+  const tag = type.toUpperCase();
+  console.log('[' + tag + '] ' + label + (detail ? ' ? ' + detail : ''));
 }
-
-// ── Check 1: Environment Variables ───────────────────────────
-function checkEnvVars() {
-  console.log('\n\x1b[1mEnvironment Variables\x1b[0m');
-  const required = ['DATABASE_URL', 'JWT_SECRET', 'PORT'];
-  const optional = ['RAZORPAY_KEY_ID', 'GUPSHUP_API_KEY', 'SENTRY_DSN',
-                    'SMTP_PASS', 'R2_ACCESS_KEY', 'REDIS_URL'];
-  const production_required = ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'SENTRY_DSN'];
-
-  required.forEach(function(key) {
-    if (!process.env[key]) {
-      record('fail', key, 'MISSING -- required for API to start');
-    } else if (process.env[key].includes('REPLACE') || process.env[key].includes('placeholder')) {
-      record('warn', key, 'placeholder value -- update before using');
-    } else {
-      record('pass', key, 'set');
-    }
-  });
-
-  optional.forEach(function(key) {
-    if (!process.env[key] || process.env[key].includes('REPLACE')) {
-      record('warn', key, 'not configured -- feature will be disabled');
-    } else {
-      record('pass', key, 'set');
-    }
-  });
-
-  if (env === 'production') {
-    production_required.forEach(function(key) {
-      if (!process.env[key] || process.env[key].includes('REPLACE')) {
-        record('fail', key, 'REQUIRED for production');
-      }
-    });
-  }
+function mysqlMode() {
+  const url = String(process.env.DATABASE_URL || process.env.MYSQL_URL || '').toLowerCase();
+  return process.env.DB_DIALECT === 'mysql' || process.env.DB_TYPE === 'mysql' || url.startsWith('mysql://') || url.startsWith('mysql2://') || (!!(process.env.DB_HOST || process.env.MYSQL_HOST) && !url.startsWith('postgres://') && !url.startsWith('postgresql://'));
 }
-
-// ── Check 2: Database ─────────────────────────────────────────
-async function checkDatabase() {
-  console.log('\n\x1b[1mDatabase (PostgreSQL)\x1b[0m');
-  if (!process.env.DATABASE_URL) {
-    record('fail', 'Database', 'DATABASE_URL not set');
-    return;
-  }
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
-  try {
-    await client.connect();
-    const res = await client.query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public'");
-    const tableCount = parseInt(res.rows[0].count);
-    if (tableCount >= 30) {
-      record('pass', 'Connection', 'connected');
-      record('pass', 'Tables', tableCount + ' tables found');
-    } else {
-      record('warn', 'Tables', `only ${tableCount} tables -- run migration?`);
-    }
-    // Check key tables
-    for (const tbl of ['users', 'stores', 'products', 'orders', 'loyalty_points']) {
-      try {
-        const t = await client.query(`SELECT COUNT(*) FROM ${tbl}`);
-        record('pass', `Table: ${tbl}`, t.rows[0].count + ' rows');
-      } catch(e) {
-        record('fail', `Table: ${tbl}`, 'missing -- run migration');
-      }
-    }
-    await client.end();
-  } catch(e) {
-    record('fail', 'Connection', e.message.split('\n')[0]);
-    record('info', 'Fix', 'Check DATABASE_URL and ensure PostgreSQL is running');
-  }
+function healthTarget() {
+  const supplied = args.find(arg => arg.startsWith('--url='));
+  const raw = supplied ? supplied.slice('--url='.length) : (process.env.HEALTH_URL || process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || process.env.API_URL);
+  if (!raw && env === 'development') return new URL('http://127.0.0.1:' + (process.env.PORT || 3000) + '/health');
+  if (!raw) throw new Error('Set HEALTH_URL or FRONTEND_URL to the hosted app base URL, or pass --url=https://your-domain/health.');
+  const url = new URL(raw);
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Health URL must use HTTP or HTTPS.');
+  if (!url.pathname.replace(/\/+$/, '').endsWith('/health')) url.pathname = url.pathname.replace(/\/+$/, '') + '/health';
+  url.search = '';
+  url.hash = '';
+  return url;
 }
-
-// ── Check 3: API Health ───────────────────────────────────────
-async function checkAPI() {
-  console.log('\n\x1b[1mAPI Server\x1b[0m');
-  const port = process.env.PORT || 3000;
-  return new Promise(function(resolve) {
-    const req = http.get(`http://localhost:${port}/health`, function(res) {
-      let data = '';
-      res.on('data', function(chunk) { data += chunk; });
-      res.on('end', function() {
-        try {
-          const json = JSON.parse(data);
-          if (json.status === 'ok') {
-            record('pass', 'API running', `port ${port}`);
-            record('pass', 'DB connected', json.db || 'connected');
-          } else {
-            record('warn', 'API running', 'status: ' + json.status);
-          }
-        } catch(e) {
-          record('warn', 'API response', 'non-JSON response');
-        }
-        resolve();
+function requestHealth(url) {
+  const transport = url.protocol === 'https:' ? https : http;
+  return new Promise((resolve, reject) => {
+    const req = transport.get(url, { timeout: 10000, headers: { Accept: 'application/json' } }, res => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { body += chunk; if (body.length > 65536) req.destroy(new Error('Health response was too large.')); });
+      res.on('end', () => {
+        let data = null;
+        try { data = JSON.parse(body); } catch (_) {}
+        resolve({ statusCode: res.statusCode || 0, data });
       });
     });
-    req.on('error', function() {
-      record('warn', 'API server', `not running on port ${port} -- start with npm run dev`);
-      resolve();
-    });
-    req.setTimeout(3000, function() {
-      record('warn', 'API server', 'timeout -- slow start?');
-      req.destroy();
-      resolve();
-    });
+    req.on('timeout', () => req.destroy(new Error('Health request timed out.')));
+    req.on('error', reject);
   });
 }
-
-// ── Check 4: Node.js version ──────────────────────────────────
-function checkRuntime() {
-  console.log('\n\x1b[1mRuntime\x1b[0m');
-  const nodeVer = process.version;
-  const major = parseInt(nodeVer.replace('v', '').split('.')[0]);
-  if (major >= 20) {
-    record('pass', 'Node.js', nodeVer);
-  } else if (major >= 18) {
-    record('warn', 'Node.js', nodeVer + ' -- recommend v20 LTS');
-  } else {
-    record('fail', 'Node.js', nodeVer + ' -- requires v20+');
+async function checkDatabase() {
+  const rawUrl = process.env.DATABASE_URL || process.env.MYSQL_URL || '';
+  if (!rawUrl && !(process.env.DB_HOST || process.env.MYSQL_HOST)) {
+    record('fail', 'Database configuration', 'DATABASE_URL or DB_HOST is missing.');
+    return;
   }
-
-  // Check npm packages installed
-  const nm = path.join(process.cwd(), 'node_modules');
-  if (fs.existsSync(nm)) {
-    record('pass', 'node_modules', 'installed');
-  } else {
-    record('fail', 'node_modules', 'missing -- run npm install');
-  }
-
-  // Check package.json
+  const mysql = mysqlMode();
+  record('info', 'Database dialect', mysql ? 'MySQL/MariaDB' : 'PostgreSQL');
   try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'));
-    record('pass', 'package.json', `version ${pkg.version}`);
-    const keyDeps = ['express','pg','bcryptjs','jsonwebtoken','razorpay','zod','helmet'];
-    keyDeps.forEach(function(dep) {
-      if (pkg.dependencies && pkg.dependencies[dep]) {
-        record('pass', dep, pkg.dependencies[dep]);
-      } else {
-        record('fail', dep, 'missing from package.json');
-      }
-    });
-  } catch(e) {
-    record('fail', 'package.json', 'not found or invalid');
-  }
-}
-
-// ── Check 5: Security ─────────────────────────────────────────
-function checkSecurity() {
-  console.log('\n\x1b[1mSecurity\x1b[0m');
-  const jwt = process.env.JWT_SECRET || '';
-  if (jwt.length < 32) {
-    record('fail', 'JWT_SECRET', 'too short -- minimum 32 characters');
-  } else if (jwt.length >= 64) {
-    record('pass', 'JWT_SECRET', 'strong (' + jwt.length + ' chars)');
-  } else {
-    record('warn', 'JWT_SECRET', 'acceptable but recommend 64+ chars for production');
-  }
-
-  if (env === 'production') {
-    const rzpKey = process.env.RAZORPAY_KEY_ID || '';
-    if (rzpKey.startsWith('rzp_live_')) {
-      record('pass', 'Razorpay', 'live keys configured');
-    } else if (rzpKey.startsWith('rzp_test_')) {
-      record('fail', 'Razorpay', 'test keys in production -- replace with live keys');
+    if (mysql) {
+      const driver = require('mysql2/promise');
+      const options = { waitForConnections: true, connectionLimit: 1, queueLimit: 1 };
+      if (/^mysql2?:\/\//i.test(rawUrl)) options.uri = rawUrl.replace(/^mysql2:\/\//i, 'mysql://');
+      else Object.assign(options, {
+        host: process.env.DB_HOST || process.env.MYSQL_HOST || 'localhost',
+        port: Number(process.env.DB_PORT || process.env.MYSQL_PORT || 3306),
+        user: process.env.DB_USER || process.env.MYSQL_USER || 'root',
+        password: process.env.DB_PASS || process.env.DB_PASSWORD || process.env.MYSQL_PASSWORD || '',
+        database: process.env.DB_NAME || process.env.MYSQL_DATABASE || 'smeram_store'
+      });
+      const pool = driver.createPool(options);
+      try {
+        await pool.query('SELECT 1');
+        const [tables] = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('stores','merchants','products','orders')");
+        const found = new Set(tables.map(row => String(row.table_name).toLowerCase()));
+        const missing = ['stores','merchants','products','orders'].filter(name => !found.has(name));
+        if (missing.length) record('fail', 'Database schema', 'Missing required tables: ' + missing.join(', '));
+        else record('pass', 'Database', 'connected; core commerce tables are present.');
+      } finally { await pool.end(); }
     } else {
-      record('fail', 'Razorpay', 'not configured');
+      const { Client } = require('pg');
+      const clientOptions = { connectionString: rawUrl || undefined, connectionTimeoutMillis: 8000 };
+      if (!rawUrl && process.env.DB_HOST) Object.assign(clientOptions, {
+        host: process.env.DB_HOST, port: Number(process.env.DB_PORT || 5432),
+        user: process.env.DB_USER, password: process.env.DB_PASS || process.env.DB_PASSWORD,
+        database: process.env.DB_NAME
+      });
+      if (env !== 'development' && rawUrl && !/localhost|127\.0\.0\.1/i.test(rawUrl)) clientOptions.ssl = { rejectUnauthorized: false };
+      const client = new Client(clientOptions);
+      try {
+        await client.connect();
+        await client.query('SELECT 1');
+        const result = await client.query("SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('stores','merchants','products','orders')");
+        const found = new Set(result.rows.map(row => String(row.table_name).toLowerCase()));
+        const missing = ['stores','merchants','products','orders'].filter(name => !found.has(name));
+        if (missing.length) record('fail', 'Database schema', 'Missing required tables: ' + missing.join(', '));
+        else record('pass', 'Database', 'connected; core commerce tables are present.');
+      } finally { await client.end().catch(() => {}); }
     }
-  } else {
-    record('pass', 'Razorpay', env === 'development' ? 'test mode (expected)' : 'check keys');
-  }
-
-  if (env === 'production' && process.env.NODE_ENV !== 'production') {
-    record('fail', 'NODE_ENV', 'not set to production');
-  } else {
-    record('pass', 'NODE_ENV', process.env.NODE_ENV || 'not set');
+  } catch (error) {
+    record('fail', 'Database', String(error.message || error).split('\n')[0]);
   }
 }
-
-// ── Check 6: Disk Space ───────────────────────────────────────
-function checkDisk() {
-  console.log('\n\x1b[1mFile System\x1b[0m');
-  const dbDir   = path.join(process.cwd(), 'database');
-  const apiDir  = path.join(process.cwd(), 'api');
-  const assDir  = path.join(process.cwd(), 'assets');
-  const envEx   = path.join(process.cwd(), '.env.example');
-  const sqlFile = path.join(dbDir, 'zkcommerce-master.sql');
-
-  [
-    { p: dbDir,   label: 'database/ folder' },
-    { p: apiDir,  label: 'api/ folder' },
-    { p: assDir,  label: 'assets/ folder' },
-    { p: envEx,   label: '.env.example' },
-    { p: sqlFile, label: 'zkcommerce-master.sql' },
-  ].forEach(function(item) {
-    if (fs.existsSync(item.p)) {
-      record('pass', item.label, 'exists');
+async function checkApi() {
+  let url;
+  try { url = healthTarget(); }
+  catch (error) { record('fail', 'HTTP health URL', error.message); return; }
+  const displayUrl = url.origin + url.pathname;
+  try {
+    const response = await requestHealth(url);
+    const payload = response.data || {};
+    if (response.statusCode >= 200 && response.statusCode < 300 && payload.status === 'ok' && payload.db === 'connected') {
+      record('pass', 'Application health', displayUrl + ' ? API and DB connected.');
     } else {
-      record('fail', item.label, 'missing');
+      record('fail', 'Application health', displayUrl + ' returned HTTP ' + response.statusCode + (payload.status ? ' (' + payload.status + ', DB ' + (payload.db || 'unknown') + ')' : '; expected JSON health response.'));
     }
-  });
-
-  if (!fs.existsSync(path.join(process.cwd(), '.env'))) {
-    record('fail', '.env file', 'missing -- copy from .env.example and configure');
-  } else {
-    record('pass', '.env file', 'exists');
+  } catch (error) {
+    record('fail', 'Application health', displayUrl + ' ? ' + String(error.message || error).split('\n')[0]);
   }
 }
 
-// ── Main ──────────────────────────────────────────────────────
 async function main() {
-  const start = Date.now();
-  console.log('\x1b[1m\x1b[35m');
-  console.log('============================================');
-  console.log('  ZKCommerce v4.1 -- Health Check');
-  console.log('  Environment: ' + env.toUpperCase());
-  console.log('  Time: ' + new Date().toLocaleString('en-IN'));
-  console.log('============================================\x1b[0m');
-
-  checkRuntime();
-  checkEnvVars();
-  checkSecurity();
-  checkDisk();
+  console.log('ZKCommerce health check ? ' + env);
+  if (env !== 'development' && String(process.env.NODE_ENV || '').toLowerCase() !== 'production') record('warn', 'NODE_ENV', 'Expected production semantics for preview/production deployments.');
+  if (!process.env.JWT_SECRET) record('fail', 'JWT_SECRET', 'Missing. Configure a secret of at least 32 characters.');
+  else if (String(process.env.JWT_SECRET).length < 32) record('fail', 'JWT_SECRET', 'Too short; use at least 32 characters.');
+  else record('pass', 'JWT_SECRET', 'configured; value not displayed.');
   await checkDatabase();
-  await checkAPI();
-
-  const elapsed = ((Date.now() - start) / 1000).toFixed(1);
-  const total   = results.pass + results.fail + results.warn;
-  const pct     = Math.round((results.pass / total) * 100);
-
-  console.log('\n\x1b[1m============================================');
-  console.log(`  HEALTH CHECK COMPLETE (${elapsed}s)`);
-  console.log(`  Checks: ${total} total`);
-  console.log(`  \x1b[32mPASS: ${results.pass}\x1b[1m  \x1b[33mWARN: ${results.warn}\x1b[1m  \x1b[31mFAIL: ${results.fail}\x1b[1m`);
-  console.log(`  Score: ${pct}% (${results.fail === 0 ? 'HEALTHY' : results.fail <= 2 ? 'DEGRADED' : 'UNHEALTHY'})`);
-  console.log('============================================\x1b[0m\n');
-
-  if (results.fail > 0) {
-    console.log('\x1b[31mFailed checks require attention before deployment.\x1b[0m\n');
-    process.exit(1);
-  }
+  await checkApi();
+  console.log('Result: ' + results.pass + ' passed, ' + results.warn + ' warnings, ' + results.fail + ' failed.');
+  if (results.fail) process.exitCode = 1;
 }
-
-main().catch(function(e) {
-  console.error('Health check crashed:', e.message);
-  process.exit(1);
-});
+main().catch(error => { console.error('Health check crashed:', error.message); process.exitCode = 1; });

@@ -33,7 +33,31 @@ function zkEnvScript({ env, siteUrl, backendUrl, api, php }) {
   // Live storefront link: the Node app serves each store at /store/<slug>; a PHP frontend is the store itself.
   ZK.storeUrl = function (slug) { return ZK.php ? ZK.siteUrl : ZK.siteUrl + '/store/' + encodeURIComponent(slug || ''); };
   window.API_BASE = ZK.api;
-  if (!ZK.php) return;
+  window.zkSetStoreFavicon = function (storeOrUrl) {
+    var value = typeof storeOrUrl === 'string' ? storeOrUrl : (storeOrUrl && ((storeOrUrl.theme_config && storeOrUrl.theme_config.fields && storeOrUrl.theme_config.fields.nav_logo) || (storeOrUrl.theme_config && storeOrUrl.theme_config.logo_url) || storeOrUrl.logo_url));
+    var link = document.getElementById('zk-store-favicon');
+    if (!link) { link = document.createElement('link'); link.id = 'zk-store-favicon'; link.rel = 'icon'; document.head.appendChild(link); }
+    var fallback = new URL('/assets/favicon.svg', location.origin).href;
+    try {
+      var target = value ? new URL(String(value), location.href) : new URL(fallback);
+      if (!['http:', 'https:', 'data:'].includes(target.protocol) || (target.protocol === 'data:' && !/^data:image\//i.test(String(value)))) target = new URL(fallback);
+      link.href = target.href;
+    } catch (_) { link.href = fallback; }
+  };
+  function loadStoreFavicon() {
+    try {
+      var params = new URLSearchParams(location.search);
+      var user = JSON.parse(localStorage.getItem('zk_user') || '{}');
+      var storeId = params.get('store_id') || localStorage.getItem('zk_store_id') || user.store_id;
+      var token = localStorage.getItem('zk_token');
+      if (!storeId || !token) return;
+      fetch(ZK.api + '/stores/' + encodeURIComponent(storeId), { headers: { Authorization: 'Bearer ' + token } })
+        .then(function (response) { return response.ok ? response.json() : null; })
+        .then(function (data) { if (data && data.store) window.zkSetStoreFavicon(data.store); })
+        .catch(function () {});
+    } catch (_) {}
+  }
+  if (!ZK.php) { loadStoreFavicon(); return; }
   // PHP hosting: send API calls to <backend>/api.php?route=... so they work without a URL rewrite module,
   // whether a page calls ZK.api + '/x', the same path without the host, or the storefront's '/api/x'.
   var apiPath = ZK.api.replace(/^https?:\\/\\/[^/]+/i, '');
@@ -51,6 +75,7 @@ function zkEnvScript({ env, siteUrl, backendUrl, api, php }) {
     }
     return nativeFetch.call(this, u, o);
   };
+  loadStoreFavicon();
 })();
 `;
 }

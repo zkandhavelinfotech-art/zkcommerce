@@ -1132,6 +1132,10 @@ function generateWebConfig() {
         </defaultDocument>
         <rewrite>
             <rules>
+                <rule name="ZKCommerce Database Setup" stopProcessing="true">
+                    <match url="^setup/?$" />
+                    <action type="Rewrite" url="setup.php" />
+                </rule>
                 <rule name="ZKCommerce API Routing" stopProcessing="true">
                     <match url="^api/(.*)$" />
                     <action type="Rewrite" url="api.php?route={R:1}" />
@@ -1173,6 +1177,7 @@ Options -Indexes
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteRule ^database(/|$) - [R=404,L]
+  RewriteRule ^setup/?$ setup.php [QSA,L]
   RewriteRule ^api/(.*)$ api.php?route=$1 [QSA,L]
 </IfModule>
 RedirectMatch 404 /database(/|$)
@@ -1203,6 +1208,7 @@ function generatePhpReadme(store, env, version, dbName, zipName, assets) {
 | \`shipments.php\` | Ekart AWB entry / scan, barcode shipping labels, shipped / delivered (when Ekart is enabled) |
 | \`whatsapp_config.php\` | WhatsApp sender keys (ZKWAConnect / Gupshup) for automatic messages (blocked from the web) |
 | \`migrate.php\` | Password-protected database upgrade tool (applies pending migrations) |
+| \`setup.php\` / \`/setup\` | Database setup alias generated from this release's current migration registry |
 | \`db_config.php\` | MySQL credentials + admin password |
 | \`store_config.php\` | Store id / version + checkout options + WhatsApp templates (blocked from the web) |
 | \`payment_config.php\` | Razorpay key id + secret (blocked from the web; needs the PHP curl extension) |
@@ -1456,12 +1462,15 @@ async function exportStoreDeployment({ store, themeConfig, products = [], catego
     fs.writeFileSync(path.join(exportDir, 'packaging.php'), generatePackagingPhp(), 'utf8');
     fs.writeFileSync(path.join(exportDir, 'shipments.php'), generateShipmentsPhp(), 'utf8');
     fs.writeFileSync(path.join(exportDir, 'migrate.php'), generateMigratePhp(mysqlSeedStatements(store, categories, products, livePages, extra), version, env), 'utf8');
-    if (part === 'backend') {
+    // /setup.php is the database setup entry point; it embeds this release's latest migration registry.
+    fs.copyFileSync(path.join(exportDir, 'migrate.php'), path.join(exportDir, 'setup.php'));
+    if (part === 'backend' || part === 'full') {
       for (const file of PHP_BACKEND_EXTRAS) if (fs.existsSync(path.join(PHP_DIR, file))) fs.copyFileSync(path.join(PHP_DIR, file), path.join(exportDir, file));
       // Admin apps + their shared css/js/logos (no product uploads), and this client's own admin pages.
       for (const folder of ['merchant', 'store-builder', 'auth', 'assets']) copyAdminFolder(path.join(REPO_ROOT, folder), path.join(exportDir, folder));
       const clientDir = path.join(REPO_ROOT, 'clients', slug);
       for (const folder of ['auth', 'merchant', 'store-builder', 'assets']) copyAdminFolder(path.join(clientDir, folder), path.join(exportDir, 'clients', slug, folder));
+      if (slug === 'smeram') fs.writeFileSync(path.join(exportDir, 'clients', slug, 'zk-env.js'), zkEnv.zkEnvScript({ env: zkEnv.ENV_NAME[env] || env, siteUrl: urls.site_url, backendUrl: urls.backend_url, php: true }), 'utf8');
     }
     // Bundled Merchant admin, Store Builder, auth, and shared design assets (accessible at /merchant/, /store-builder/ and /auth/)
     for (const folder of part === 'backend' ? [] : ['merchant', 'store-builder', 'auth', 'assets']) {
@@ -1606,6 +1615,7 @@ module.exports = {
   exportStoreDeployment,
   exportDbMigration,
   generateEnvFile,
+  generateMigratePhp,
   generateMySqlSeed,
   generatePostgresSeed,
   generatePostgresMigration,
